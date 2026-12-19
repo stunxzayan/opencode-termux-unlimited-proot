@@ -5,6 +5,12 @@ All notable changes to `opencode-termux-unlimited-proot` will be documented in t
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [proot-3.2.7] - 2026-12-19
+
+### Fixed
+
+- **Preserve native `opencode` command**: the installer now preserves any existing `$PREFIX/bin/opencode` (including native Termux OpenCode 2.6.4), installs/updates the Unlimited launcher as `$PREFIX/bin/opencode-unlimited` (which execs `$HOME/.local/bin/opencode`), and only creates a legacy `opencode` symlink when no `opencode` command exists. The uninstaller removes `opencode-unlimited` and only removes `opencode` when it is the legacy symlink created by this installer. Launcher guidance and README commands now use `opencode-unlimited` so native and Unlimited commands stay distinct.
+
 ## [proot-3.2.6] - 2026-12-19
 
 ### Fixed

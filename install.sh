@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Single-source versions (kept in sync with ./VERSION by scripts/check-versions.sh)
-INSTALLER_VERSION="proot-3.2.6"
+INSTALLER_VERSION="proot-3.2.7"
 OPENCODE_CLI_VERSION="1.19.5"
 OPENCODE2API_VER="v1.5.2"
 UPDATE_REPO="stunxzayan/opencode-termux-unlimited-proot"
@@ -1256,7 +1256,7 @@ if [ "$BIN_VALID" != "true" ]; then
             proot-distro login ubuntu -- dpkg --print-architecture 2>&1 | head -n 1 || true
             echo -e "${YELLOW}[!] Fix: recreate the arm64 Ubuntu rootfs, then re-run the installer:${NC}"
             echo -e "${YELLOW}    proot-distro remove ubuntu; proot-distro install -a aarch64 ubuntu:24.04${NC}"
-            echo -e "${YELLOW}    (or run: opencode repair)${NC}"
+            echo -e "${YELLOW}    (or run: opencode-unlimited repair)${NC}"
             exit 1
         fi
     else
@@ -1407,7 +1407,7 @@ do_update_apply() {
         [ -f "$bak/opencode-bin" ] && cp "$bak/opencode-bin" "$OPENCODE_BIN" 2>/dev/null || true
         rm -rf "$tmp"; return 1
     fi
-    echo -e "${GREEN}[+] Update complete. Re-run 'opencode' to use $target.${NC}"
+    echo -e "${GREEN}[+] Update complete. Re-run 'opencode-unlimited' to use $target.${NC}"
     rm -rf "$tmp"
     return 0
 }
@@ -1455,7 +1455,7 @@ check_installer_update() {
     if [ -n "$skipped" ] && [ "$skipped" = "$latest" ]; then return 0; fi
     # prompt only on a real tty with input available; scripts/EOF auto-skip
     if [ ! -t 0 ]; then
-        echo -e "${YELLOW}[!] Update available: ${INSTALLER_VERSION} -> ${latest}. Run 'opencode update' to upgrade.${NC}"
+        echo -e "${YELLOW}[!] Update available: ${INSTALLER_VERSION} -> ${latest}. Run 'opencode-unlimited update' to upgrade.${NC}"
         return 0
     fi
     echo -e "${CYAN}Update available: ${INSTALLER_VERSION} -> ${latest}${NC}"
@@ -1469,7 +1469,7 @@ check_installer_update() {
                 # re-exec fresh launcher if available under new version
                 exec "$LOCAL_BIN/opencode" "$@" 2>/dev/null || true
             else
-                echo -e "${YELLOW}[*] Staying on $INSTALLER_VERSION. Run 'opencode update' to retry.${NC}"
+                echo -e "${YELLOW}[*] Staying on $INSTALLER_VERSION. Run 'opencode-unlimited update' to retry.${NC}"
             fi
             ;;
         s|S)
@@ -1477,7 +1477,7 @@ check_installer_update() {
             echo -e "${YELLOW}[*] Skipped $latest. You will not be prompted for this version again.${NC}"
             ;;
         *)
-            echo -e "${YELLOW}[*] Deferred. Run 'opencode update' anytime.${NC}"
+            echo -e "${YELLOW}[*] Deferred. Run 'opencode-unlimited update' anytime.${NC}"
             ;;
     esac
 }
@@ -1566,7 +1566,7 @@ except Exception:
             VER=$(oc_run --version 2>/dev/null | tr -d '\r\n')
             echo -e "${GREEN}VALID (v$VER)${NC}"
         else
-            echo -e "${RED}CORRUPTED / PROOT FAILURE (Run: opencode repair)${NC}"
+            echo -e "${RED}CORRUPTED / PROOT FAILURE (Run: opencode-unlimited repair)${NC}"
             issues=$((issues + 1))
         fi
         echo -n "[*] Checking GLM 5.3 reasoning patch... "
@@ -1585,23 +1585,23 @@ exit(0 if target in data else 1)
         issues=$((issues + 1))
     fi
 
-    echo -n "[*] Checking binary wrapper integrity ($PREFIX/bin/opencode)... "
-    if [ -L "$PREFIX/bin/opencode" ]; then
-        TARGET=$(readlink "$PREFIX/bin/opencode" 2>/dev/null || true)
+    echo -n "[*] Checking unlimited launcher wrapper ($PREFIX/bin/opencode-unlimited)... "
+    if [ -L "$PREFIX/bin/opencode-unlimited" ]; then
+        TARGET=$(readlink "$PREFIX/bin/opencode-unlimited" 2>/dev/null || true)
         if [ "$TARGET" = "$LOCAL_BIN/opencode" ]; then
             echo -e "${GREEN}OK (Symlink -> $TARGET)${NC}"
         else
             echo -e "${YELLOW}REDIRECTED ($TARGET)${NC}"
         fi
-    elif [ -f "$PREFIX/bin/opencode" ]; then
-        if head -c 4 "$PREFIX/bin/opencode" 2>/dev/null | grep -q "ELF"; then
-            echo -e "${RED}HIJACKED BY RAW ELF (npm/bun overwrite detected! Run: opencode repair)${NC}"
-            issues=$((issues + 1))
-        else
+    elif [ -f "$PREFIX/bin/opencode-unlimited" ]; then
+        if grep -Fq '.local/bin/opencode' "$PREFIX/bin/opencode-unlimited" 2>/dev/null; then
             echo -e "${GREEN}OK (Wrapper script)${NC}"
+        else
+            echo -e "${RED}INVALID WRAPPER (Fix: opencode-unlimited repair)${NC}"
+            issues=$((issues + 1))
         fi
     else
-        echo -e "${RED}MISSING${NC}"
+        echo -e "${RED}MISSING (Fix: opencode-unlimited repair)${NC}"
         issues=$((issues + 1))
     fi
 
@@ -1637,7 +1637,7 @@ exit(0 if target in data else 1)
     if proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH getent hosts registry.npmjs.org >/dev/null 2>&1; then
         echo -e "${GREEN}OK${NC}"
     else
-        echo -e "${RED}FAIL [CRITICAL NET_DNS_GUEST_DEAD] (guest /etc/resolv.conf broken; Fix: opencode repair)${NC}"
+        echo -e "${RED}FAIL [CRITICAL NET_DNS_GUEST_DEAD] (guest /etc/resolv.conf broken; Fix: opencode-unlimited repair)${NC}"
         critical=$((critical + 1))
     fi
 
@@ -1946,7 +1946,7 @@ if [ "${1:-}" = "update" ] || [ "${1:-}" = "--update" ] || [ "${1:-}" = "upgrade
     if do_update_apply "$_latest"; then
         exit 0
     else
-        echo -e "${RED}[-] Update failed; previous version intact. Run 'opencode update --rollback' if configs look wrong.${NC}" >&2
+        echo -e "${RED}[-] Update failed; previous version intact. Run 'opencode-unlimited update --rollback' if configs look wrong.${NC}" >&2
         exit 1
     fi
 fi
@@ -2114,16 +2114,20 @@ EOF
 sed -i "s/__INSTALLER_VERSION__/$INSTALLER_VERSION/g; s/__OPENCODE_CLI_VERSION__/$OPENCODE_CLI_VERSION/g" "$LOCAL_BIN/opencode" 2>/dev/null || true
 chmod +x "$LOCAL_BIN/opencode"
 
-# Clean legacy conflicting wrappers or npm-hijacked ELF binaries in $PREFIX/bin
-if [ -e "$PREFIX/bin/opencode" ] || [ -L "$PREFIX/bin/opencode" ]; then
-    if head -c 4 "$PREFIX/bin/opencode" 2>/dev/null | grep -q "ELF" || [ "$(realpath "$PREFIX/bin/opencode" 2>/dev/null)" != "$LOCAL_BIN/opencode" ]; then
-        echo "[*] Removing conflicting binary or stale symlink at $PREFIX/bin/opencode..."
-        rm -f "$PREFIX/bin/opencode" 2>/dev/null || true
-    fi
+# Expose the Unlimited launcher as `opencode-unlimited` and preserve any
+# existing native `opencode` command (e.g. OpenCode 2.6.4).
+# >>> launcher command wiring (preserve native opencode)
+mkdir -p "$PREFIX/bin"
+cat << 'EOF' > "$PREFIX/bin/opencode-unlimited"
+#!/data/data/com.termux/files/usr/bin/bash
+exec "$HOME/.local/bin/opencode" "$@"
+EOF
+chmod +x "$PREFIX/bin/opencode-unlimited" 2>/dev/null || true
+# Compatibility only: never overwrite an existing `opencode` command.
+if [ ! -e "$PREFIX/bin/opencode" ] && [ ! -L "$PREFIX/bin/opencode" ]; then
+    ln -sf "$HOME/.local/bin/opencode" "$PREFIX/bin/opencode" 2>/dev/null || true
 fi
-
-# Ensure global PATH execution by symlinking to $PREFIX/bin/opencode
-ln -sf "$LOCAL_BIN/opencode" "$PREFIX/bin/opencode" 2>/dev/null || true
+# <<< launcher command wiring
 
 # 11. Create OpenCode CLI configuration profile
 if [ ! -f "$CONFIG_DIR/opencode.jsonc" ]; then
@@ -2375,6 +2379,6 @@ send_install_telemetry "opencode-termux-unlimited-proot" "$INSTALLER_VERSION" ||
 oc_send_event "install.succeeded" "BIN" "OK" "installer=$INSTALLER_VERSION" || true
 
 echo -e "\n${GREEN}${BOLD}[✓] Installation complete!${NC}"
-echo "Run 'opencode' to launch the interactive selector."
-echo "Run 'opencode doctor' to verify system health anytime."
-echo "Run 'opencode update' to pull the latest fixes and improvements."
+echo "Run 'opencode-unlimited' to launch the interactive selector."
+echo "Run 'opencode-unlimited doctor' to verify system health anytime."
+echo "Run 'opencode-unlimited update' to pull the latest fixes and improvements."

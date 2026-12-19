@@ -1,8 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # One-shot fix for launcher crash:
-#   opencode: line N: $1: unbound variable
-#   opencode: line N: OPENCODE_MODE: unbound variable
-#   opencode: line N: OPENROUTER_API_KEY: unbound variable
+#   opencode-unlimited: line N: $1: unbound variable
+#   opencode-unlimited: line N: OPENCODE_MODE: unbound variable
+#   opencode-unlimited: line N: OPENROUTER_API_KEY: unbound variable
 # Present on proot-3.2.2 / 3.2.3 (set -u hit unguarded vars); fixed in 3.2.4.
 # Auto-update cannot fire because the old launcher dies before its update
 # check, so this re-runs the current installer once. Idempotent.
@@ -19,6 +19,6 @@ bash "$tmp" </dev/null
 rc=$?
 rm -f "$tmp"
 if [ "$rc" -eq 0 ]; then
-    echo "[+] Fix applied. Reopen 'opencode' — no-arg launch and auto-update work again."
+    echo "[+] Fix applied. Reopen 'opencode-unlimited' — no-arg launch and auto-update work again."
 fi
 exit "$rc"

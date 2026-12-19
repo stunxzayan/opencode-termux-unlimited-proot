@@ -28,13 +28,20 @@ else
 fi
 
 echo "[*] Removing installed binaries and wrappers..."
+# >>> launcher command cleanup (preserve native opencode)
 rm -f "$HOME/.local/bin/opencode" 2>/dev/null || true
 rm -f "$HOME/.local/bin/opencode-bin" 2>/dev/null || true
 rm -f "$HOME/.local/bin/opencode-bin.orig" 2>/dev/null || true
 rm -f "$HOME/.local/bin/opencode-bin.pre-glm" 2>/dev/null || true
 rm -f "$HOME/.local/bin/opencode-proxy" 2>/dev/null || true
 rm -f "$HOME/.local/bin/openrouter-bridge" 2>/dev/null || true
-rm -f "${PREFIX:-/data/data/com.termux/files/usr}/bin/opencode" 2>/dev/null || true
+rm -f "${PREFIX:-/data/data/com.termux/files/usr}/bin/opencode-unlimited" 2>/dev/null || true
+# Remove the legacy `opencode` command only when it is our symlink.
+if [ -L "${PREFIX:-/data/data/com.termux/files/usr}/bin/opencode" ] && \
+   [ "$(readlink "${PREFIX:-/data/data/com.termux/files/usr}/bin/opencode" 2>/dev/null || true)" = "$HOME/.local/bin/opencode" ]; then
+    rm -f "${PREFIX:-/data/data/com.termux/files/usr}/bin/opencode" 2>/dev/null || true
+fi
+# <<< launcher command cleanup
 
 echo "[*] Removing proxy runtimes and engines..."
 rm -rf "$HOME/.opencode-proxy" 2>/dev/null || true

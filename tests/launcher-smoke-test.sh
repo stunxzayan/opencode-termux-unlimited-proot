@@ -72,6 +72,90 @@ run_case "--update (current)" 0 "" --update
 run_case "kill" 0 "" kill
 run_case "doctor" any "" doctor
 
+# 3. Launcher command wiring preserves native $PREFIX/bin/opencode and
+#    installs the opencode-unlimited wrapper.
+WIRE="$TMP/wire"
+mkdir -p "$WIRE/home/.local/bin" "$WIRE/prefix/bin"
+cat > "$WIRE/home/.local/bin/opencode" <<'S'
+#!/usr/bin/env bash
+printf 'UNLIMITED:%s\n' "$*"
+S
+chmod +x "$WIRE/home/.local/bin/opencode"
+printf 'NATIVE_OPENCODE_264\n' > "$WIRE/prefix/bin/opencode"
+awk '/^# >>> launcher command wiring/{f=1} f{print} /^# <<< launcher command wiring/{exit}' \
+    "$ROOT/install.sh" > "$WIRE/wiring.sh"
+if [ -s "$WIRE/wiring.sh" ]; then
+    if HOME="$WIRE/home" PREFIX="$WIRE/prefix" bash "$WIRE/wiring.sh"; then
+        if [ "$(cat "$WIRE/prefix/bin/opencode")" = "NATIVE_OPENCODE_264" ]; then
+            ok "install preserves native opencode"
+        else
+            bad "install overwrote native opencode"
+        fi
+        if [ -x "$WIRE/prefix/bin/opencode-unlimited" ] && \
+           [ "$(HOME="$WIRE/home" bash "$WIRE/prefix/bin/opencode-unlimited" doctor)" = "UNLIMITED:doctor" ]; then
+            ok "opencode-unlimited wrapper execs local launcher"
+        else
+            bad "opencode-unlimited wrapper missing or not executable"
+        fi
+    else
+        bad "launcher wiring block failed to run"
+    fi
+else
+    bad "launcher wiring block not found"
+fi
+
+# No existing opencode: compatibility symlink is created.
+WIRE2="$TMP/wire2"
+mkdir -p "$WIRE2/home/.local/bin" "$WIRE2/prefix/bin"
+printf '#!/usr/bin/env bash\nexit 0\n' > "$WIRE2/home/.local/bin/opencode"
+if HOME="$WIRE2/home" PREFIX="$WIRE2/prefix" bash "$WIRE/wiring.sh"; then
+    if [ -L "$WIRE2/prefix/bin/opencode" ] && \
+       [ "$(readlink "$WIRE2/prefix/bin/opencode")" = "$WIRE2/home/.local/bin/opencode" ]; then
+        ok "install adds legacy opencode symlink only when absent"
+    else
+        bad "legacy opencode symlink not created when absent"
+    fi
+else
+    bad "launcher wiring block failed without existing opencode"
+fi
+
+# 4. Uninstaller cleanup preserves native opencode and removes only our files.
+awk '/^# >>> launcher command cleanup/{f=1} f{print} /^# <<< launcher command cleanup/{exit}' \
+    "$ROOT/uninstall.sh" > "$WIRE/cleanup.sh"
+if [ -s "$WIRE/cleanup.sh" ]; then
+    CLEAN="$TMP/clean"
+    mkdir -p "$CLEAN/home/.local/bin" "$CLEAN/prefix/bin"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$CLEAN/home/.local/bin/opencode"
+    printf 'NATIVE_OPENCODE_264\n' > "$CLEAN/prefix/bin/opencode"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$CLEAN/prefix/bin/opencode-unlimited"
+    if HOME="$CLEAN/home" PREFIX="$CLEAN/prefix" bash "$WIRE/cleanup.sh"; then
+        if [ "$(cat "$CLEAN/prefix/bin/opencode")" = "NATIVE_OPENCODE_264" ] && \
+           [ ! -e "$CLEAN/prefix/bin/opencode-unlimited" ]; then
+            ok "uninstall preserves native opencode and removes wrapper"
+        else
+            bad "uninstall cleanup damaged native opencode or left wrapper"
+        fi
+    else
+        bad "launcher cleanup block failed to run"
+    fi
+
+    CLEAN2="$TMP/clean2"
+    mkdir -p "$CLEAN2/home/.local/bin" "$CLEAN2/prefix/bin"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$CLEAN2/home/.local/bin/opencode"
+    ln -s "$CLEAN2/home/.local/bin/opencode" "$CLEAN2/prefix/bin/opencode"
+    if HOME="$CLEAN2/home" PREFIX="$CLEAN2/prefix" bash "$WIRE/cleanup.sh"; then
+        if [ ! -L "$CLEAN2/prefix/bin/opencode" ]; then
+            ok "uninstall removes legacy opencode symlink"
+        else
+            bad "uninstall left legacy opencode symlink"
+        fi
+    else
+        bad "launcher cleanup block failed for legacy symlink"
+    fi
+else
+    bad "launcher cleanup block not found"
+fi
+
 echo "----"
 if [ "$fail" -eq 0 ]; then
     echo "LAUNCHER SMOKE PASSED"

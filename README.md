@@ -10,7 +10,7 @@
   <img alt="arch" src="https://img.shields.io/badge/arch-aarch64-0d1117">
   <img alt="runtime" src="https://img.shields.io/badge/runtime-proot%20%7C%20Ubuntu%2024.04-0d1117">
   <img alt="bash" src="https://img.shields.io/badge/shell-bash-0d1117">
-  <img alt="version" src="https://img.shields.io/badge/version-3.2.6--proot-0d1117">
+  <img alt="version" src="https://img.shields.io/badge/version-3.2.7--proot-0d1117">
 </p>
 
 <p align="center">
@@ -40,7 +40,7 @@ This fork drops the shim. It installs Ubuntu 24.04 as a `proot-distro` container
 ```
 ┌────────────────────── Termux (native, bionic) ──────────────────────┐
 │                                                                     │
-│  opencode  (launcher, bash)                                         │
+│  opencode-unlimited  (launcher, bash)                               │
 │    │                                                                │
 │    ├── opencode-proxy ────> opencode2api   127.0.0.1:8080  (free)   │
 │    └── openrouter-bridge ─> bridge.py      127.0.0.1:8085  (OR)     │
@@ -76,7 +76,9 @@ Both proxies bind `127.0.0.1` on the Termux side. `proot` does not isolate the n
 curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/install.sh | bash
 ```
 
-> `main` always serves the latest installer (never a stale pinned tag). After this one-time install, updates arrive automatically — `opencode` checks `VERSION` on `main` and pulls an immutable tag, then prompts `[Y] update / [s] skip this version / [Enter] defer`. Manual equivalent: `opencode update`, rollback with `opencode update --rollback`.
+> `main` always serves the latest installer (never a stale pinned tag). After this one-time install, updates arrive automatically — `opencode-unlimited` checks `VERSION` on `main` and pulls an immutable tag, then prompts `[Y] update / [s] skip this version / [Enter] defer`. Manual equivalent: `opencode-unlimited update`, rollback with `opencode-unlimited update --rollback`.
+
+Install preserves any existing native `$PREFIX/bin/opencode` command (for example native Termux OpenCode 2.6.4). The Unlimited launcher is installed as `opencode-unlimited`; a compatibility `opencode` symlink is created only when no `opencode` command already exists.
 
 The installer:
 
@@ -86,14 +88,14 @@ The installer:
 4. Sets up the proxy engine (`opencode2api` `v1.5.2`, SHA-256 verified) and the OpenRouter bridge.
 5. Writes `~/.config/opencode/opencode.jsonc`, strips stale `context-guard` plugin references, and merges the proxy provider (existing config is backed up first).
 6. Applies the GLM 5.3 reasoning patch with a backup, and rolls back on failure.
-7. Links `opencode` into `$PREFIX/bin` and starts the free-tier proxy.
+7. Installs the `opencode-unlimited` wrapper into `$PREFIX/bin` (preserving any existing native `opencode`) and starts the free-tier proxy.
 
 The `context-guard` plugin is intentionally not enabled in this fork; see the note below.
 
 ## First run
 
 ```bash
-opencode
+opencode-unlimited
 ```
 
 You get the mode selector:
@@ -106,7 +108,7 @@ You get the mode selector:
     runs 8080 and 8085, needs your own OpenRouter API key
 ```
 
-Skip the menu in scripts with `opencode --mode 1` / `-1` or `opencode --mode 2` / `-2`. Any extra arguments pass through to the CLI, e.g. `opencode run "refactor src/app.py"`.
+Skip the menu in scripts with `opencode-unlimited --mode 1` / `-1` or `opencode-unlimited --mode 2` / `-2`. Any extra arguments pass through to the CLI, e.g. `opencode-unlimited run "refactor src/app.py"`.
 
 The launcher starts the proxy if it isn't up, waits for `/healthz`, repairs a corrupt session database, then execs the CLI through `proot-distro`. The first boot of the rootfs is slower than later ones.
 
@@ -114,15 +116,15 @@ The launcher starts the proxy if it isn't up, waits for `/healthz`, repairs a co
 
 | Command | What it does |
 |---------|--------------|
-| `opencode` | Interactive mode menu, then start proxy + CLI |
-| `opencode --mode 1` / `-1` | Unlimited free proxy only (port 8080) |
-| `opencode --mode 2` / `-2` | Dual gateway: proxy 8080 + OpenRouter 8085 |
-| `opencode run "..."` | Pass a prompt straight to the CLI (mode 1) |
-| `opencode doctor` | Diagnose rootfs, shared HOME, binary, proxies, DNS, config |
-| `opencode repair` | Purge a broken binary and re-run the installer pipeline |
-| `opencode update` / `upgrade` | Transactionally update to the latest tagged release (prompted automatically on launch when a newer version exists) |
-| `opencode update --rollback` | Restore config/binary from the last update backup |
-| `opencode uninstall` | Launch the uninstaller |
+| `opencode-unlimited` | Interactive mode menu, then start proxy + CLI |
+| `opencode-unlimited --mode 1` / `-1` | Unlimited free proxy only (port 8080) |
+| `opencode-unlimited --mode 2` / `-2` | Dual gateway: proxy 8080 + OpenRouter 8085 |
+| `opencode-unlimited run "..."` | Pass a prompt straight to the CLI (mode 1) |
+| `opencode-unlimited doctor` | Diagnose rootfs, shared HOME, binary, proxies, DNS, config |
+| `opencode-unlimited repair` | Purge a broken binary and re-run the installer pipeline |
+| `opencode-unlimited update` / `upgrade` | Transactionally update to the latest tagged release (prompted automatically on launch when a newer version exists) |
+| `opencode-unlimited update --rollback` | Restore config/binary from the last update backup |
+| `opencode-unlimited uninstall` | Launch the uninstaller |
 | `opencode-proxy {start\|stop\|kill\|restart\|status\|test\|logs}` | Free-tier proxy manager |
 | `openrouter-bridge {start\|stop\|restart\|status\|test\|logs}` | OpenRouter bridge manager |
 | `bash core/provision-ubuntu.sh --check` | Verify rootfs, guest glibc loader, and marker without changing anything |
@@ -154,11 +156,11 @@ Your Termux `$HOME` is visible at the same path inside Ubuntu. That means `~/.co
 
 ### Provisioning and preflight
 
-Before the CLI runs, the launcher preflights the container and the binary (`--version` inside Ubuntu). If the binary is missing or won't exec, it re-downloads and re-verifies instead of leaving you with a broken `opencode` on `PATH`. The GLM 5.3 patch keeps a backup of the original binary and rolls back if the patch or the post-patch check fails.
+Before the CLI runs, the launcher preflights the container and the binary (`--version` inside Ubuntu). If the binary is missing or won't exec, it re-downloads and re-verifies instead of leaving you with a broken `opencode-unlimited` launcher. The GLM 5.3 patch keeps a backup of the original binary and rolls back if the patch or the post-patch check fails.
 
 ### Repair and doctor
 
-`opencode doctor` walks the whole chain: Termux arch, `proot-distro` presence, rootfs state, shared `$HOME`, binary exec inside the container, proxy on 8080, bridge on 8085, DNS, and `opencode.jsonc` syntax. `opencode repair` is the one-shot fix: it purges the managed binary and reruns the installer pipeline.
+`opencode-unlimited doctor` walks the whole chain: Termux arch, `proot-distro` presence, rootfs state, shared `$HOME`, binary exec inside the container, proxy on 8080, bridge on 8085, DNS, and `opencode.jsonc` syntax. `opencode-unlimited repair` is the one-shot fix: it purges the managed binary and reruns the installer pipeline.
 
 ### Smoke test
 
@@ -201,23 +203,23 @@ The generated config uses each free model's real catalog limits from the local p
 
 ## Troubleshooting
 
-### `opencode` exits immediately with `unbound variable`
+### `opencode-unlimited` exits immediately with `unbound variable`
 
-Old launchers (`proot-3.2.2`–`proot-3.2.3`) die on **bare** `opencode` with `$1: unbound variable`, `OPENCODE_MODE: unbound variable`, or `OPENROUTER_API_KEY: unbound variable`; fixed in `proot-3.2.4`. The auto-prompt cannot appear because the old launcher dies before its update check, but manually updating **with an argument** works (the `--update` argument satisfies the unbound `$1` dispatch):
+Old launchers (`proot-3.2.2`–`proot-3.2.3`) die on **bare** launch with `$1: unbound variable`, `OPENCODE_MODE: unbound variable`, or `OPENROUTER_API_KEY: unbound variable`; fixed in `proot-3.2.4`. The auto-prompt cannot appear because the old launcher dies before its update check, but manually updating **with an argument** works (the `--update` argument satisfies the unbound `$1` dispatch):
 
 ```bash
-opencode --update
+opencode-unlimited --update
 ```
 
-That resolves `VERSION` on `main`, verifies `install.sh.sha256` at the immutable tag `v3.2.4-proot`, and runs the current installer. Afterwards bare `opencode`, `opencode doctor`, and the auto-prompt work again; configs and sessions are untouched.
+That resolves `VERSION` on `main`, verifies `install.sh.sha256` at the immutable tag, and runs the current installer. Afterwards bare `opencode-unlimited`, `opencode-unlimited doctor`, and the auto-prompt work again; configs and sessions are untouched.
 
-If `opencode --update` is unavailable (older than 3.2.2) or fails, reinstall once instead:
+If `opencode-unlimited --update` is unavailable (older than 3.2.2) or fails, reinstall once instead:
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/device-fixes/unbound-variable.sh | bash
 ```
 
-If you still see `unbound variable` on 3.2.4+, run `opencode doctor` and paste the bundle to the maintainer.
+If you still see `unbound variable` on 3.2.4+, run `opencode-unlimited doctor` and paste the bundle to the maintainer.
 
 ### Not enough storage
 
@@ -258,11 +260,11 @@ Delete `~/.config/opencode/plugins/` and remove the `"plugin"` key from `~/.conf
 
 ### Binary won't exec / PHDR-style errors are back
 
-Those errors should be gone because the CLI no longer runs under a Termux glibc shim. If the binary itself is corrupt, run `opencode repair`. If the container is the problem, remove it (`proot-distro remove ubuntu`) and provision again, or run `core/provision-ubuntu.sh --force-reprovision` when only the guest packages are stale.
+Those errors should be gone because the CLI no longer runs under a Termux glibc shim. If the binary itself is corrupt, run `opencode-unlimited repair`. If the container is the problem, remove it (`proot-distro remove ubuntu`) and provision again, or run `core/provision-ubuntu.sh --force-reprovision` when only the guest packages are stale.
 
 ## Migration from `opencode-termux-unlimited`
 
-This fork replaces the non-proot setup. The new installer overwrites `$HOME/.local/bin/opencode` and the `$PREFIX/bin/opencode` symlink, and it expects to own the CLI path.
+This fork replaces the non-proot setup. The new installer overwrites `$HOME/.local/bin/opencode`, installs `$PREFIX/bin/opencode-unlimited`, and preserves any existing native `$PREFIX/bin/opencode` command (such as Termux OpenCode 2.6.4).
 
 Recommended: uninstall the old repo first, then install this one.
 
@@ -278,10 +280,10 @@ The old glibc layer (`glibc-runner`, `$PREFIX/glibc`) is not used by this fork. 
 Existing installs get a one-line notice in the launcher when a newer installer is published (checked at most once per day, cached in `~/.opencode-proot/update-check.json`). Opt out with `OPENCODE_NO_UPDATE_CHECK=1`.
 
 ```bash
-opencode update
+opencode-unlimited update
 ```
 
-That re-runs the installer from `main`, which rewrites the launcher and re-normalizes `~/.config/opencode/opencode.jsonc` with the current per-model context limits. Restart OpenCode afterwards.
+That re-runs the installer from `main`, which rewrites the `opencode-unlimited` launcher, preserves native `opencode`, and re-normalizes `~/.config/opencode/opencode.jsonc` with the current per-model context limits and variants. Restart OpenCode afterwards.
 
 ## Uninstall
 
@@ -289,7 +291,7 @@ That re-runs the installer from `main`, which rewrites the launcher and re-norma
 curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/uninstall.sh | bash
 ```
 
-It stops the proxies, removes the launcher, manager CLIs, and proxy runtimes, then asks whether to remove `~/.config/opencode` and whether to delete the Ubuntu rootfs. Keeping the rootfs makes a reinstall much faster; deleting it reclaims ~400 MB.
+It stops the proxies, removes the Unlimited launcher (`opencode-unlimited`), manager CLIs, and proxy runtimes while leaving any native `opencode` command intact, then asks whether to remove `~/.config/opencode` and whether to delete the Ubuntu rootfs. Keeping the rootfs makes a reinstall much faster; deleting it reclaims ~400 MB.
 
 ## File layout
 
@@ -311,12 +313,12 @@ plugins/opencode-context-guard.js context guard plugin (reference only, disabled
 - Ubuntu rootfs via [proot-distro](https://github.com/termux/proot-distro)
 - Proxy engine [opencode2api](https://github.com/jasonxu114514/opencode2api)
 
-## Per-device support (`opencode support`)
+## Per-device support (`opencode-unlimited support`)
 
 Kalau install error dan maintainer minta tolong, daftarin nama device sekali:
 
 ```bash
-opencode support
+opencode-unlimited support
 ```
 
 Ini menyimpan alias device yang kamu pilih (bukan serial/IMEI) di
@@ -324,7 +326,7 @@ Ini menyimpan alias device yang kamu pilih (bukan serial/IMEI) di
 maintainer. Fix khusus device-mu lalu muncul sebagai:
 
 ```bash
-opencode support-fix <nama-device>
+opencode-unlimited support-fix <nama-device>
 ```
 
 Script fix di-download dari `device-fixes/<nama>.sh` di repo ini, ditampilkan
@@ -334,7 +336,7 @@ perintah yang kamu ketik sendiri.
 
 ## Diagnostics (when install breaks)
 
-Run the standalone diagnoser — it works even before `opencode` is installed, installs nothing, and never uploads anything:
+Run the standalone diagnoser — it works even before the Unlimited launcher is installed, installs nothing, and never uploads anything:
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/diagnose.sh | bash
