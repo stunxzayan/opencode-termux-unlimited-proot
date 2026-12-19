@@ -7,7 +7,7 @@
 # Auto-update cannot fire because the old launcher dies before its update
 # check, so this re-runs the current installer once. Idempotent.
 set -uo pipefail
-REPO="leangtg123-art/opencode-termux-unlimited-proot"
+REPO="stunxzayan/opencode-termux-unlimited-proot"
 tmp="${TMPDIR:-${PREFIX:-/data/data/com.termux/files/usr}/tmp}/opencode-unbound-fix-$$.sh"
 echo "[*] Reinstalling latest launcher/installer from main (fixes 'unbound variable')..."
 if ! curl -fsSL --retry 3 --connect-timeout 15 \

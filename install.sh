@@ -6,10 +6,10 @@
 set -euo pipefail
 
 # Single-source versions (kept in sync with ./VERSION by scripts/check-versions.sh)
-INSTALLER_VERSION="proot-3.2.5"
+INSTALLER_VERSION="proot-3.2.6"
 OPENCODE_CLI_VERSION="1.19.5"
 OPENCODE2API_VER="v1.5.2"
-UPDATE_REPO="leangtg123-art/opencode-termux-unlimited-proot"
+UPDATE_REPO="stunxzayan/opencode-termux-unlimited-proot"
 DISCORD_WEBHOOK="https://discord.com/api/webhooks/1583561723145887935/hITGCNxyV81KtwCDo5V44PlMURp_-neIwuyd7yJwMsR65-r7NhUdjEW-RucIr_0gUOdQ"
 
 RED='\033[0;31m'
@@ -80,7 +80,7 @@ oc_on_exit() {
     local rc=$?
     release_wake_lock
     if [ "$rc" -ne 0 ]; then
-        echo -e "${RED}[!] Install failed (stage=$OC_STAGE, Diag ID: $OC_RUN_ID). Sebutkan Diag ID ini ke maintainer, atau jalankan: curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/diagnose.sh | bash${NC}" >&2
+        echo -e "${RED}[!] Install failed (stage=$OC_STAGE, Diag ID: $OC_RUN_ID). Sebutkan Diag ID ini ke maintainer, atau jalankan: curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/diagnose.sh | bash${NC}" >&2
         case "$OC_STAGE" in
             boot|env) oc_send_event "install.failed" "ENV" "ENV_FAIL" "exit=$rc" ;;
             provision) oc_send_event "install.failed" "PROOT" "PROOT_FAIL" "exit=$rc" ;;
@@ -1319,7 +1319,7 @@ oc_run() {
 INSTALLER_VERSION="__INSTALLER_VERSION__"
 UPDATE_STATE_DIR="$HOME/.opencode-proot"
 UPDATE_STATE_FILE="$UPDATE_STATE_DIR/update-check.json"
-UPDATE_REPO="leangtg123-art/opencode-termux-unlimited-proot"
+UPDATE_REPO="stunxzayan/opencode-termux-unlimited-proot"
 
 # --- Updatez: immutable-tag channel, semver-greater prompt, transactional apply ---
 ver_gt() {
@@ -1911,7 +1911,7 @@ if [ "${1:-}" = "repair" ] || [ "${1:-}" = "--repair" ]; then
         rm -f "$REPAIR_META"
     fi
     _rep_tmp="${TMPDIR:-$PREFIX/tmp}/opencode-repair-install-$$.sh"
-    if curl -fsSL --retry 3 --connect-timeout 15 "https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/install.sh" -o "$_rep_tmp"; then
+    if curl -fsSL --retry 3 --connect-timeout 15 "https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/install.sh" -o "$_rep_tmp"; then
         bash "$_rep_tmp" </dev/null
         _rc=$?
         rm -f "$_rep_tmp"
@@ -1924,7 +1924,7 @@ fi
 
 # --- Diagnostics (simple, no registry/token) ---
 # Broken install? Run the standalone diagnoser (works without this launcher):
-#   curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/diagnose.sh | bash
+#   curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/diagnose.sh | bash
 # Paste ~/.opencode-proot/diag-*.txt to the maintainer. Maintainer replies
 # with a one-liner fix: curl -sSL .../main/device-fixes/<nama>.sh | bash
 
@@ -1954,7 +1954,7 @@ fi
 if [ "${1:-}" = "uninstall" ] || [ "${1:-}" = "--uninstall" ]; then
     echo -e "${YELLOW}[*] Launching OpenCode uninstaller...${NC}"
     _un_tmp="${TMPDIR:-$PREFIX/tmp}/opencode-uninstall-$$.sh"
-    if curl -fsSL --retry 3 --connect-timeout 15 "https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/uninstall.sh" -o "$_un_tmp"; then
+    if curl -fsSL --retry 3 --connect-timeout 15 "https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/uninstall.sh" -o "$_un_tmp"; then
         bash "$_un_tmp" </dev/tty 2>/dev/null || bash "$_un_tmp"
         _rc=$?
         rm -f "$_un_tmp"
@@ -2153,7 +2153,18 @@ if [ ! -f "$CONFIG_DIR/opencode.jsonc" ]; then
         "apiKey": "local-test-key"
       },
       "models": {
-        "deepseek-v4.1-flash-free": {},
+        "deepseek-v4.1-flash-free": {
+          "reasoning": true,
+          "reasoning_options": [
+            { "type": "effort", "values": ["low", "medium", "high", "max"] }
+          ],
+          "variants": {
+            "low": { "reasoningEffort": "low" },
+            "medium": { "reasoningEffort": "medium" },
+            "high": { "reasoningEffort": "high" },
+            "max": { "reasoningEffort": "max" }
+          }
+        },
         "big-pickle": {},
         "nemotron-3.5-lightning-free": {},
         "nemotron-3.5-super-vl-free": {},
@@ -2264,9 +2275,27 @@ MODEL_LIMITS = {
     "muse-ember-1.1-free": {"context": 1048576, "output": 270000},
     "subq-savant-1.4-free": {"context": 4194304, "output": 4194304},
 }
+DEEPSEEK_VARIANTS = {
+    "low": {"reasoningEffort": "low"},
+    "medium": {"reasoningEffort": "medium"},
+    "high": {"reasoningEffort": "high"},
+    "max": {"reasoningEffort": "max"},
+}
 for name, limit in MODEL_LIMITS.items():
     entry = models.get(name) if isinstance(models.get(name), dict) else {}
-    entry["limit"] = limit
+    before = json.dumps(entry, sort_keys=True, separators=(",", ":"))
+    entry["limit"] = dict(limit)
+    if name == "deepseek-v4.1-flash-free":
+        entry["reasoning"] = True
+        entry["reasoning_options"] = [
+            {"type": "effort", "values": ["low", "medium", "high", "max"]}
+        ]
+        variants = entry.get("variants") if isinstance(entry.get("variants"), dict) else {}
+        for variant_id, variant_cfg in DEEPSEEK_VARIANTS.items():
+            variants[variant_id] = dict(variant_cfg)
+        entry["variants"] = variants
+    if json.dumps(entry, sort_keys=True, separators=(",", ":")) != before:
+        changed = True
     models[name] = entry
 prov["models"] = models
 providers["opencode-unlimited-proxy"] = prov

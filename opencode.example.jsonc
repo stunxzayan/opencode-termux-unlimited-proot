@@ -26,7 +26,19 @@
         "apiKey": "local-test-key"
       },
       "models": {
-        "deepseek-v4.1-flash-free": { "limit": { "context": 200000, "output": 32000 } },
+        "deepseek-v4.1-flash-free": {
+          "limit": { "context": 200000, "output": 32000 },
+          "reasoning": true,
+          "reasoning_options": [
+            { "type": "effort", "values": ["low", "medium", "high", "max"] }
+          ],
+          "variants": {
+            "low": { "reasoningEffort": "low" },
+            "medium": { "reasoningEffort": "medium" },
+            "high": { "reasoningEffort": "high" },
+            "max": { "reasoningEffort": "max" }
+          }
+        },
         "big-pickle": { "limit": { "context": 200000, "output": 32000 } },
         "nemotron-3.5-lightning-free": { "limit": { "context": 262144, "output": 262144 } },
         "nemotron-3.5-super-vl-free": { "limit": { "context": 1048576, "output": 131072 } },

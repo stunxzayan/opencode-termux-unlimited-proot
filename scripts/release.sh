@@ -3,7 +3,7 @@
 #   bump VERSION + install.sh INSTALLER_VERSION, refresh README badge,
 #   recompute install.sh.sha256 (do_update_apply verifies it at the tag),
 #   run preflight, commit, tag v<X.Y.Z>-proot, push main + tag.
-# Usage: scripts/release.sh 3.2.5 "short note"   (clean tree required)
+# Usage: scripts/release.sh 3.2.6 "short note"   (clean tree required)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"

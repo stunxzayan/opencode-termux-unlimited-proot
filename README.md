@@ -10,7 +10,7 @@
   <img alt="arch" src="https://img.shields.io/badge/arch-aarch64-0d1117">
   <img alt="runtime" src="https://img.shields.io/badge/runtime-proot%20%7C%20Ubuntu%2024.04-0d1117">
   <img alt="bash" src="https://img.shields.io/badge/shell-bash-0d1117">
-  <img alt="version" src="https://img.shields.io/badge/version-3.2.5--proot-0d1117">
+  <img alt="version" src="https://img.shields.io/badge/version-3.2.6--proot-0d1117">
 </p>
 
 <p align="center">
@@ -73,7 +73,7 @@ Both proxies bind `127.0.0.1` on the Termux side. `proot` does not isolate the n
 ## Install
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/install.sh | bash
 ```
 
 > `main` always serves the latest installer (never a stale pinned tag). After this one-time install, updates arrive automatically — `opencode` checks `VERSION` on `main` and pulls an immutable tag, then prompts `[Y] update / [s] skip this version / [Enter] defer`. Manual equivalent: `opencode update`, rollback with `opencode update --rollback`.
@@ -174,6 +174,8 @@ Before the CLI runs, the launcher preflights the container and the binary (`--ve
 - Flint 40B, Big Pickle, Pulse
 - Mimo, HY4 Flash, Iceman, Muse Ember, SubQ Savant
 
+DeepSeek V4.1 Flash exposes `low`, `medium`, `high`, and `max` reasoning variants in both the Ubuntu CLI and the native Termux CLI. The proxy keeps `high` as the default when no effort is sent and preserves an explicit `max` selection from the client.
+
 **Dual Gateway** (`openrouter-bridge`, free OpenRouter tiers):
 
 - Claude 3.7 Sonnet, Claude 3.5 Sonnet
@@ -212,7 +214,7 @@ That resolves `VERSION` on `main`, verifies `install.sh.sha256` at the immutable
 If `opencode --update` is unavailable (older than 3.2.2) or fails, reinstall once instead:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/device-fixes/unbound-variable.sh | bash
+curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/device-fixes/unbound-variable.sh | bash
 ```
 
 If you still see `unbound variable` on 3.2.4+, run `opencode doctor` and paste the bundle to the maintainer.
@@ -266,7 +268,7 @@ Recommended: uninstall the old repo first, then install this one.
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited/main/uninstall.sh | bash
-curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/install.sh | bash
 ```
 
 The old glibc layer (`glibc-runner`, `$PREFIX/glibc`) is not used by this fork. It is harmless if left in place; remove it manually if you want the space back. Existing `~/.config/opencode` and sessions are reused.
@@ -284,7 +286,7 @@ That re-runs the installer from `main`, which rewrites the launcher and re-norma
 ## Uninstall
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/uninstall.sh | bash
+curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/uninstall.sh | bash
 ```
 
 It stops the proxies, removes the launcher, manager CLIs, and proxy runtimes, then asks whether to remove `~/.config/opencode` and whether to delete the Ubuntu rootfs. Keeping the rootfs makes a reinstall much faster; deleting it reclaims ~400 MB.
@@ -335,10 +337,10 @@ perintah yang kamu ketik sendiri.
 Run the standalone diagnoser — it works even before `opencode` is installed, installs nothing, and never uploads anything:
 
 ```bash
-curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/diagnose.sh | bash
+curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/diagnose.sh | bash
 ```
 
-It writes `~/.opencode-proot/diag-<id>.txt` and prints a short summary. Paste that file to the maintainer. Fixes are delivered as one-liners, e.g. `curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/device-fixes/<nama>.sh | bash`. Failed installs also print a `Diag ID` and (unless opted out) report a categorized error (`ENV_*`, `NET_*`, `PROOT_*`, `BIN_*`, `SVC_*`, `CFG_*`, `UPD_*`) so field failures are visible instead of silent.
+It writes `~/.opencode-proot/diag-<id>.txt` and prints a short summary. Paste that file to the maintainer. Fixes are delivered as one-liners, e.g. `curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/device-fixes/<nama>.sh | bash`. Failed installs also print a `Diag ID` and (unless opted out) report a categorized error (`ENV_*`, `NET_*`, `PROOT_*`, `BIN_*`, `SVC_*`, `CFG_*`, `UPD_*`) so field failures are visible instead of silent.
 
 ## Telemetry
 

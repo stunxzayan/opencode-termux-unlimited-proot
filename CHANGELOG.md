@@ -5,6 +5,12 @@ All notable changes to `opencode-termux-unlimited-proot` will be documented in t
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [proot-3.2.6] - 2026-12-19
+
+### Fixed
+
+- **DeepSeek V4.1 Flash `max` reasoning effort**: the generated OpenCode config now exposes explicit `low`/`medium`/`high`/`max` variants (plus `reasoning: true` and `reasoning_options` for OpenCode 1.19.5) for `deepseek-v4.1-flash-free`. The installer's existing-config normalizer applies the same migration and now marks model-only config updates as changed so reruns actually persist updated limits and variants. The default proxy effort remains `high`; selecting `max` in the client sends an explicit `reasoning_effort: "max"` that the proxy preserves.
+
 ## [proot-3.2.5] - 2026-12-19
 
 ### Changed

@@ -2,7 +2,7 @@
 
 A fix here is delivered as a single line the user pastes:
 
-    curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/device-fixes/<nama>.sh | bash
+    curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/device-fixes/<nama>.sh | bash
 
 Flow: user runs `diagnose.sh` (see repo root) and pastes the bundle ->
 maintainer writes `device-fixes/<nama>.sh` -> push -> user pastes the line

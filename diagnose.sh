@@ -2,7 +2,7 @@
 # Standalone read-only diagnostics. Works BEFORE opencode is installed
 # (no launcher, no jq/python required). Never installs anything, never exits
 # early: every check records a result. Usage (one line):
-#   curl -sSL https://raw.githubusercontent.com/leangtg123-art/opencode-termux-unlimited-proot/main/diagnose.sh | bash
+#   curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/diagnose.sh | bash
 # Output: ~/.opencode-proot/diag-<id>.txt + short summary. Paste the file
 # contents to the maintainer. No network upload, no token, no telemetry.
 TERMUX_FALLBACK_PREFIX="/data/data/com.termux/files/usr"
