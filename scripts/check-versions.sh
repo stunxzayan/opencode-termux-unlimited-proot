@@ -29,12 +29,13 @@ check_top INSTALLER_VERSION "$INSTALLER_VERSION"
 check_top OPENCODE_CLI_VERSION "$OPENCODE_CLI_VERSION"
 check_top OPENCODE2API_VER "$OPENCODE2API_VER"
 
-# exactly one literal Discord webhook in install.sh (launcher must use placeholder/injected value)
+# no hardcoded Discord webhook literal in install.sh (telemetry is opt-in via
+# OPENCODE_TELEMETRY=1 + OPENCODE_TELEMETRY_URL; the upstream literal was removed)
 wh_count=$(grep -c "discord.com/api/webhooks" "$ROOT/install.sh" 2>/dev/null || true)
-if [ "$wh_count" != "1" ]; then
-  echo "FAIL: discord webhook literal count in install.sh = $wh_count (expected 1)"; fail=1
+if [ "$wh_count" != "0" ]; then
+  echo "FAIL: hardcoded webhook literal count in install.sh = $wh_count (expected 0)"; fail=1
 else
-  echo "OK: single webhook literal"
+  echo "OK: no hardcoded webhook literal"
 fi
 
 # launcher must not hardcode the version string a second time (placeholder required)

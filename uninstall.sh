@@ -14,10 +14,11 @@ NC='\033[0m'
 echo -e "${CYAN}${BOLD}=== OpenCode Termux Unlimited (proot) Uninstaller ===${NC}"
 
 echo "[*] Stopping active background daemons..."
-pkill -9 -f "opencode2api" 2>/dev/null || true
-pkill -9 -f "openrouter-bridge" 2>/dev/null || true
-pkill -9 -f "opencode-bin" 2>/dev/null || true
-pkill -9 -f "daemon_spawn.py" 2>/dev/null || true
+# Stop only this install's proxy/bridge through their own managers (PID-scoped).
+# No broad `pkill -9 -f` patterns: other harnesses on this device share names
+# and ports.
+[ -x "$HOME/.local/bin/opencode-proxy" ] && "$HOME/.local/bin/opencode-proxy" stop >/dev/null 2>&1 || true
+[ -x "$HOME/.local/bin/openrouter-bridge" ] && "$HOME/.local/bin/openrouter-bridge" stop >/dev/null 2>&1 || true
 
 echo "[*] Stopping proot container sessions (ubuntu)..."
 if command -v proot-distro >/dev/null 2>&1; then
@@ -65,18 +66,9 @@ else
     echo -e "\n[*] proot-distro not found; no Ubuntu rootfs to remove."
 fi
 
-echo -e "\n${YELLOW}Do you also want to remove OpenCode configurations and session history (~/.config/opencode)? [y/N]: ${NC}"
-read -r -t 10 keep_conf || keep_conf="n"
-case "$keep_conf" in
-    [yY][eE][sS]|[yY])
-        echo "[*] Removing configurations..."
-        rm -rf "$HOME/.config/opencode" 2>/dev/null || true
-        rm -rf "$HOME/.config/openrouter-bridge" 2>/dev/null || true
-        echo -e "${GREEN}[+] Configurations removed.${NC}"
-        ;;
-    *)
-        echo "[*] Preserving ~/.config/opencode (user configurations and history intact)."
-        ;;
-esac
+# ~/.config/opencode is shared with the native OpenCode installation (it holds
+# service.json, cli.json, and the real opencode.jsonc). Never delete it here.
+echo "[*] Preserving ~/.config/opencode (shared with native OpenCode; edit it by hand if you want the proxy provider removed)."
+rm -rf "$HOME/.config/openrouter-bridge" 2>/dev/null || true
 
 echo -e "\n${GREEN}${BOLD}[✓] Uninstallation complete! OpenCode has been removed cleanly.${NC}"

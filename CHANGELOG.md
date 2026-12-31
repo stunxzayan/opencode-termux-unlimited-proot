@@ -5,6 +5,43 @@ All notable changes to `opencode-termux-unlimited-proot` will be documented in t
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [proot-3.2.8] - 2026-12-31
+
+### Fixed — data safety (shared OpenCode database)
+
+- **Removed the destructive `repair_opencode_db`.** It ran on every launch and on
+  install, deleted every session whose message contained `Free usage limit`, and
+  on *any* SQLite error (including an unrecognised schema or a missing table)
+  renamed `~/.local/share/opencode/opencode.db` to `.corrupted.<epoch>` and
+  removed its `-wal`/`-shm`. That database is shared with native OpenCode and
+  holds real sessions. The launcher now only prints a read-only integrity line.
+- **Doctor DB check is read-only** (opens the file with `mode=ro` against
+  `sqlite_master`; no `session` table assumption) and no longer advertises
+  "auto-repair".
+- **PID-scoped proxy stop.** `opencode-proxy stop|kill|restart` now stops only
+  this installation's proxy (its PID / anchored `$BIN`). Removed the broad
+  `pkill -9 -f proxy.py|openrouter-bridge|bridge.py|daemon_spawn.py` and the
+  `lsof -ti :8080,8081,8085` sweep. The SQLite rename self-heal is gone.
+
+### Fixed — config and install
+
+- **Preserve user config on reinstall.** `warp.stack` is no longer reset to
+  `dual` on every re-run; existing values are kept and only missing fields are
+  filled. New installs default to `ipv4` (IPv6 WARP send failures and shared
+  IPv4 NAT both cause 429s on many carriers).
+
+### Changed — honesty and privacy
+
+- **Telemetry is off by default.** Removed the hardcoded Discord webhook literal
+  and the device fingerprinting from `oc_send_event`/`send_install_telemetry`.
+  Nothing is sent unless `OPENCODE_TELEMETRY=1` and `OPENCODE_TELEMETRY_URL` are
+  both set. `scripts/check-versions.sh` now asserts zero webhook literals.
+- **Accurate launcher text and README.** The menu no longer claims
+  "100% Free / free unlimited models". README explains the anonymous free tier
+  is rate-limited upstream, that WARP rotation does not reset a `Free usage
+  limit reached` 429, and that the official OpenCode client's `opencode/*` free
+  provider (`opencode/deepseek-v4.1-flash-free`) is the path OpenCode serves.
+
 ## [proot-3.2.7] - 2026-12-19
 
 ### Fixed

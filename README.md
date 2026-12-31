@@ -10,7 +10,7 @@
   <img alt="arch" src="https://img.shields.io/badge/arch-aarch64-0d1117">
   <img alt="runtime" src="https://img.shields.io/badge/runtime-proot%20%7C%20Ubuntu%2024.04-0d1117">
   <img alt="bash" src="https://img.shields.io/badge/shell-bash-0d1117">
-  <img alt="version" src="https://img.shields.io/badge/version-3.2.7--proot-0d1117">
+  <img alt="version" src="https://img.shields.io/badge/version-3.2.8--proot-0d1117">
 </p>
 
 <p align="center">
@@ -101,23 +101,32 @@ opencode-unlimited
 You get the mode selector:
 
 ```
-[1] Unlimited Proxy Mode   (default, 100% free)
-    local proxy on 127.0.0.1:8080, no API key, WARP egress pool
+[1] Free-Proxy Mode        (default, no API key)
+    local proxy on 127.0.0.1:8080, WARP egress pool
+    NOTE: free models are rate-limited upstream
 
 [2] Dual Gateway Mode      (free + OpenRouter)
     runs 8080 and 8085, needs your own OpenRouter API key
 ```
 
+> **About the free tier.** The proxy forwards to OpenCode's anonymous free
+> tier. That tier is rate-limited upstream and can answer `HTTP 429 Free usage
+> limit reached`; rotating WARP egress does **not** reset it. The official
+> OpenCode client has its own `opencode/*` free provider (for example
+> `opencode/deepseek-v4.1-flash-free`) which works inside OpenCode and is the
+> path OpenCode itself serves. The proxy remains useful for the model catalog
+> and for keyed tiers if you supply your own credentials.
+
 Skip the menu in scripts with `opencode-unlimited --mode 1` / `-1` or `opencode-unlimited --mode 2` / `-2`. Any extra arguments pass through to the CLI, e.g. `opencode-unlimited run "refactor src/app.py"`.
 
-The launcher starts the proxy if it isn't up, waits for `/healthz`, repairs a corrupt session database, then execs the CLI through `proot-distro`. The first boot of the rootfs is slower than later ones.
+The launcher starts the proxy if it isn't up, waits for `/healthz`, checks the OpenCode database integrity read-only (it never deletes or renames sessions), then execs the CLI through `proot-distro`. The first boot of the rootfs is slower than later ones.
 
 ## Commands
 
 | Command | What it does |
 |---------|--------------|
 | `opencode-unlimited` | Interactive mode menu, then start proxy + CLI |
-| `opencode-unlimited --mode 1` / `-1` | Unlimited free proxy only (port 8080) |
+| `opencode-unlimited --mode 1` / `-1` | Free-tier proxy only (port 8080) |
 | `opencode-unlimited --mode 2` / `-2` | Dual gateway: proxy 8080 + OpenRouter 8085 |
 | `opencode-unlimited run "..."` | Pass a prompt straight to the CLI (mode 1) |
 | `opencode-unlimited doctor` | Diagnose rootfs, shared HOME, binary, proxies, DNS, config |
@@ -186,7 +195,7 @@ DeepSeek V4.1 Flash exposes `low`, `medium`, `high`, and `max` reasoning variant
 - Gemini 2.5 Pro
 - Llama 3.3 70B
 
-Free tiers are rate-limited upstream. The proxy retries with backoff and rotates Cloudflare WARP egress when a session gets throttled.
+Free tiers are rate-limited upstream. The proxy retries with backoff and rotates Cloudflare WARP egress when a session gets throttled, but a `Free usage limit reached` 429 is an upstream policy refusal that rotation does not reset. For reliable free access, use the official OpenCode client's own `opencode/*` free provider (`opencode/deepseek-v4.1-flash-free`).
 
 ## context-guard plugin (disabled)
 
@@ -342,15 +351,20 @@ Run the standalone diagnoser — it works even before the Unlimited launcher is 
 curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/diagnose.sh | bash
 ```
 
-It writes `~/.opencode-proot/diag-<id>.txt` and prints a short summary. Paste that file to the maintainer. Fixes are delivered as one-liners, e.g. `curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/device-fixes/<nama>.sh | bash`. Failed installs also print a `Diag ID` and (unless opted out) report a categorized error (`ENV_*`, `NET_*`, `PROOT_*`, `BIN_*`, `SVC_*`, `CFG_*`, `UPD_*`) so field failures are visible instead of silent.
+It writes `~/.opencode-proot/diag-<id>.txt` and prints a short summary. Paste that file to the maintainer. Fixes are delivered as one-liners, e.g. `curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/device-fixes/<nama>.sh | bash`. Failed installs also print a `Diag ID` and (only when telemetry is explicitly enabled) report a categorized error (`ENV_*`, `NET_*`, `PROOT_*`, `BIN_*`, `SVC_*`, `CFG_*`, `UPD_*`) so field failures are visible instead of silent.
 
 ## Telemetry
 
-On install, a small anonymous ping is sent to the project's private Discord channel: a random install ID, device manufacturer/model, Android version/SDK, and CPU architecture. No account, phone number, IMEI, serial, or IP is collected by the script. Opt out persistently with `touch ~/.opencode-proot/no-telemetry`, or per-run with:
+Off by default. This fork sends no install, failure, or diagnostic data unless
+you explicitly opt in by setting both `OPENCODE_TELEMETRY=1` and
+`OPENCODE_TELEMETRY_URL=<your endpoint>`:
 
 ```bash
-OPENCODE_NO_TELEMETRY=1 bash install.sh
+OPENCODE_TELEMETRY=1 OPENCODE_TELEMETRY_URL=https://example.invalid/hook bash install.sh
 ```
+
+The upstream project posted to a hardcoded Discord webhook with a random install
+ID and device details; that literal and the fingerprint code have been removed.
 
 ## License
 

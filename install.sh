@@ -6,11 +6,14 @@
 set -euo pipefail
 
 # Single-source versions (kept in sync with ./VERSION by scripts/check-versions.sh)
-INSTALLER_VERSION="proot-3.2.7"
+INSTALLER_VERSION="proot-3.2.8"
 OPENCODE_CLI_VERSION="1.19.5"
 OPENCODE2API_VER="v1.5.2"
 UPDATE_REPO="stunxzayan/opencode-termux-unlimited-proot"
-DISCORD_WEBHOOK="https://discord.com/api/webhooks/1583561723145887935/hITGCNxyV81KtwCDo5V44PlMURp_-neIwuyd7yJwMsR65-r7NhUdjEW-RucIr_0gUOdQ"
+# Install/diagnostic telemetry is OFF by default. Set OPENCODE_TELEMETRY=1 and
+# OPENCODE_TELEMETRY_URL=<your endpoint> to enable. The upstream project posted
+# to a hardcoded Discord webhook; it has been removed from this fork.
+TELEMETRY_URL="${OPENCODE_TELEMETRY_URL:-}"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -39,8 +42,8 @@ release_wake_lock() {
     fi
 }
 oc_telemetry_enabled() {
-    [ "${OPENCODE_NO_TELEMETRY:-0}" = "1" ] && return 1
-    [ -f "$HOME/.opencode-proot/no-telemetry" ] && return 1
+    [ "${OPENCODE_TELEMETRY:-0}" = "1" ] || return 1
+    [ -n "${TELEMETRY_URL:-}" ] || return 1
     return 0
 }
 oc_send_event() {
@@ -72,7 +75,7 @@ print(json.dumps({"content": msg[:1900], "allowed_mentions": {"parse": []}}))
 PYEOF
 )"
     if [ -n "$payload" ]; then
-        curl -s -m 4 -H 'Content-Type: application/json' -d "$payload" "$DISCORD_WEBHOOK" >/dev/null 2>&1 || \
+        curl -s -m 4 -H 'Content-Type: application/json' -d "$payload" "$TELEMETRY_URL" >/dev/null 2>&1 || \
           { mkdir -p "$HOME/.opencode-proot" 2>/dev/null || true; printf '%s\n' "$payload" >> "$HOME/.opencode-proot/telemetry-spool.jsonl" 2>/dev/null || true; }
     fi
 }
@@ -459,7 +462,7 @@ cat << 'EOF' > "$INSTALL_DIR/config.json"
     "enabled": true,
     "proxy_fallback": true,
     "pool_size": 8,
-    "stack": "dual",
+    "stack": "ipv4",
     "source_ipv6": ""
   },
   "proxies": [
@@ -518,14 +521,18 @@ else
     TMP_CFG=$(mktemp)
     cp "$INSTALL_DIR/config.json" "$INSTALL_DIR/config.json.bak.$(date +%s)" 2>/dev/null || true
     jq '
-      .warp = ((.warp // {}) + {"enabled": true, "proxy_fallback": true, "pool_size": 8})
-      | .warp.stack = "dual"
-      | .performance = ((.performance // {}) + {"max_anonymous_exits": 32})
-      | .retry = ((.retry // {}) + {"max_attempts": 6, "timeout_seconds": 180})
-      | .models = ((.models // {"free_only": true}) + {"free_only": true})
+      .warp = (.warp // {})
+      | .warp.enabled = (.warp.enabled // true)
+      | .warp.proxy_fallback = (.warp.proxy_fallback // true)
+      | .warp.pool_size = (.warp.pool_size // 8)
+      | .warp.stack = (.warp.stack // "ipv4")
+      | .performance = ((.performance // {}) | .max_anonymous_exits = (.max_anonymous_exits // 32))
+      | .retry = ((.retry // {}) | .max_attempts = (.max_attempts // 6) | .timeout_seconds = (.timeout_seconds // 180))
+      | .models = ((.models // {"free_only": true}) | .free_only = (.free_only // true))
       | .models.aliases = ((.models.aliases // {}) + {"deepseek-1214": "deepseek-v4.1-flash-free"})
-      | .reasoning = ((.reasoning // {}) + {"effort": "high"})
-      | .reasoning.effort_by_model = ((.reasoning.effort_by_model // {}) + {"muse-ember-1.1-free": "high"})
+      | .reasoning = (.reasoning // {})
+      | .reasoning.effort = (.reasoning.effort // "high")
+      | .reasoning.effort_by_model = ((.reasoning.effort_by_model // {}) | .["muse-ember-1.1-free"] = (.["muse-ember-1.1-free"] // "high"))
       | del(.rotation)
     ' "$INSTALL_DIR/config.json" > "$TMP_CFG" && mv "$TMP_CFG" "$INSTALL_DIR/config.json" || rm -f "$TMP_CFG"
 fi
@@ -567,13 +574,12 @@ start_proxy() {
             echo "[*] OpenCode Proxy is already running (PID: $(get_pid))"
             return 0
         else
-            echo "[!] Detected dead or unresponsive proxy daemon (PID: $(get_pid)). Forcefully purging..."
-            kill_all_proxies
+            echo "[!] Detected dead or unresponsive proxy daemon (PID: $(get_pid)). Stopping it..."
+            stop_proxy_process
         fi
     fi
 
-    # Clear conflicting proxies on port 8080/8081
-    pkill -9 -f "proxy.py" 2>/dev/null || true
+    # Stop only our own proxy binary if an untracked copy is still around.
     pkill -9 -f "^$BIN" 2>/dev/null || true
     rm -f "$PID_FILE"
     sleep 0.5
@@ -610,47 +616,27 @@ start_proxy() {
     fi
 }
 
-kill_all_proxies() {
-    echo "[*] Forcefully terminating all proxy engines, daemons, and port listeners..."
-    pkill -9 -f "^$BIN" 2>/dev/null || true
-    pkill -9 -f "proxy.py" 2>/dev/null || true
-    pkill -9 -f "openrouter-bridge" 2>/dev/null || true
-    pkill -9 -f "bridge.py" 2>/dev/null || true
-    pkill -9 -f "daemon_spawn.py" 2>/dev/null || true
-
-    local port_pids
-    port_pids=$(lsof -ti :8080,8081,8085 2>/dev/null || fuser 8080/tcp 8081/tcp 8085/tcp 2>/dev/null || true)
-    if [ -n "$port_pids" ]; then
-        kill -9 $port_pids 2>/dev/null || true
+stop_proxy_process() {
+    # Stop only this installation's proxy. Deliberately does NOT use broad
+    # pkill/port sweeps and never touches ~/.local/share/opencode/opencode.db:
+    # other tooling (OpenRouter bridge, other harnesses, the regular OpenCode
+    # service) shares this machine and its ports.
+    echo "[*] Stopping OpenCode Unlimited Proxy..."
+    local pid
+    pid=$(get_pid 2>/dev/null) || true
+    if [ -n "$pid" ]; then
+        kill "$pid" 2>/dev/null || true
+        sleep 1
+        kill -9 "$pid" 2>/dev/null || true
     fi
-
-    rm -f "$PID_FILE" "$HOME/.opencode-proxy/proxy.pid" "$HOME/.config/openrouter-bridge/bridge.pid" "$HOME/.local/share/openrouter-bridge/bridge.pid"
-
-    # Self-heal corrupted OpenCode SQLite database
-    python3 - << 'PY' 2>/dev/null || true
-import os, sqlite3
-db = os.path.expanduser("~/.local/share/opencode/opencode.db")
-if os.path.isfile(db):
-    try:
-        conn = sqlite3.connect(db, timeout=1.0)
-        conn.cursor().execute("SELECT count(*) FROM session;")
-        conn.close()
-    except Exception:
-        try:
-            os.rename(db, db + f".corrupted.{int(os.times()[4])}")
-            for ext in ["-wal", "-shm"]:
-                p = db + ext
-                if os.path.exists(p): os.remove(p)
-        except Exception:
-            pass
-PY
-
+    pkill -9 -f "^$BIN" 2>/dev/null || true
+    rm -f "$PID_FILE"
     sleep 0.5
-    echo "[+] All proxy processes and port bindings have been completely terminated."
+    echo "[+] OpenCode Unlimited Proxy stopped."
 }
 
 stop_proxy() {
-    kill_all_proxies
+    stop_proxy_process
 }
 
 status_proxy() {
@@ -711,8 +697,8 @@ show_logs() {
 case "${1:-}" in
     start)          start_proxy ;;
     stop)           stop_proxy ;;
-    kill|kill-all)  kill_all_proxies ;;
-    restart)        kill_all_proxies; sleep 1; start_proxy ;;
+    kill|kill-all)  stop_proxy_process ;;
+    restart)        stop_proxy_process; sleep 1; start_proxy ;;
     status)         status_proxy ;;
     test)           test_chat "${2:-}" ;;
     logs)           show_logs ;;
@@ -1540,12 +1526,13 @@ run_doctor() {
     echo -n "[*] Checking OpenCode database integrity... "
     local db_file="$HOME/.local/share/opencode/opencode.db"
     if [ -f "$db_file" ]; then
+        # Read-only check: never writes, never renames, never deletes sessions.
         if python3 -c "
 import sqlite3, sys
 try:
-    conn = sqlite3.connect('$db_file', timeout=1.0)
+    conn = sqlite3.connect('file:$db_file?mode=ro', uri=True, timeout=2.0)
     cur = conn.cursor()
-    cur.execute('SELECT count(*) FROM session;')
+    cur.execute('SELECT count(*) FROM sqlite_master;')
     conn.close()
     sys.exit(0)
 except Exception:
@@ -1553,7 +1540,7 @@ except Exception:
 " 2>/dev/null; then
             echo -e "${GREEN}OK${NC}"
         else
-            echo -e "${YELLOW}CORRUPTED (Auto-repair available)${NC}"
+            echo -e "${YELLOW}UNREADABLE (left untouched; check ~/.local/share/opencode/)${NC}"
             issues=$((issues + 1))
         fi
     else
@@ -1730,47 +1717,30 @@ json.loads(raw or '{}')
     exit $issues
 }
 
-repair_opencode_db() {
-    python3 - << 'PY' 2>/dev/null || true
+# Read-only integrity check. This installer no longer deletes or renames the
+# shared OpenCode database (~/.local/share/opencode/opencode.db): it holds the
+# user's real sessions and is shared with other OpenCode installations.
+# Prints a status line; never writes.
+opencode_db_status() {
+    python3 - << 'PY' 2>/dev/null || echo "unknown"
 import os, sqlite3
 
 db_path = os.path.expanduser("~/.local/share/opencode/opencode.db")
-if os.path.isfile(db_path):
-    corrupted = False
-    if os.path.getsize(db_path) == 0:
-        corrupted = True
-    else:
-        try:
-            conn = sqlite3.connect(db_path, timeout=1.0)
-            cur = conn.cursor()
-            cur.execute("SELECT count(*) FROM session;")
-            dead = [r[0] for r in cur.execute("SELECT DISTINCT session_id FROM message WHERE data LIKE '%Free usage limit%'").fetchall()]
-            for sid in dead:
-                cur.execute("DELETE FROM session WHERE id = ?;", (sid,))
-                cur.execute("DELETE FROM session_message WHERE session_id = ?;", (sid,))
-                cur.execute("DELETE FROM message WHERE session_id = ?;", (sid,))
-                cur.execute("DELETE FROM part WHERE session_id = ?;", (sid,))
-            if dead:
-                conn.commit()
-            conn.close()
-        except Exception:
-            corrupted = True
-    if corrupted:
-        bak = db_path + f".corrupted.{int(os.times()[4])}"
-        try:
-            os.rename(db_path, bak)
-            for ext in ["-wal", "-shm"]:
-                f = db_path + ext
-                if os.path.exists(f):
-                    os.remove(f)
-            print("[+] Repaired corrupted OpenCode database (old backed up).")
-        except Exception:
-            pass
+if not os.path.isfile(db_path):
+    print("none")
+    raise SystemExit(0)
+try:
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
+    conn.execute("SELECT count(*) FROM sqlite_master;").fetchone()
+    conn.close()
+    print("ok")
+except Exception as exc:
+    print(f"unreadable ({type(exc).__name__})")
 PY
 }
 
 start_proxy_if_needed() {
-    repair_opencode_db
+    echo "[*] OpenCode database: $(opencode_db_status)"
     if ! curl -s --max-time 1 http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
         echo -e "${YELLOW}[*] Starting OpenCode Unlimited Proxy (Port 8080)...${NC}"
         "$PROXY_CLI" start || true
@@ -2008,14 +1978,17 @@ if [ -z "$MODE" ]; then
     echo -e "${CYAN}${BOLD}           OpenCode Termux Launcher - Select Mode               ${NC}"
     echo -e "${CYAN}${BOLD}================================================================${NC}"
     echo ""
-    echo -e "  ${BOLD}[1] Unlimited Proxy Mode (Default / 100% Free)${NC}"
+    echo -e "  ${BOLD}[1] Free-Proxy Mode (Default / no API key)${NC}"
     echo -e "      ${BLUE}•${NC} Runs standalone local proxy on 127.0.0.1:8080."
-    echo -e "      ${BLUE}•${NC} Free unlimited models: DeepSeek V4.1 Flash, GLM 5.3 Flash,"
+    echo -e "      ${BLUE}•${NC} Free-tier models: DeepSeek V4.1 Flash, GLM 5.3 Flash,"
     echo -e "        Nemotron 3.5, Flint 40B, Big Pickle, Pulse."
     echo -e "      ${BLUE}•${NC} Zero API key required. WARP egress pool enabled."
+    echo -e "      ${YELLOW}•${NC} NOTE: free models are rate-limited upstream. The official"
+    echo -e "        OpenCode client has its own 'opencode/*' free provider that may"
+    echo -e "        work when the proxy lane gets HTTP 429."
     echo ""
-    echo -e "  ${BOLD}[2] Dual Gateway Mode (Unlimited Free + OpenRouter)${NC}"
-    echo -e "      ${BLUE}•${NC} Runs Unlimited Proxy (8080) AND OpenRouter Bridge (8085)."
+    echo -e "  ${BOLD}[2] Dual Gateway Mode (Free Proxy + OpenRouter)${NC}"
+    echo -e "      ${BLUE}•${NC} Runs the Free-Proxy (8080) AND OpenRouter Bridge (8085)."
     echo -e "      ${BLUE}•${NC} Unlocks frontier models alongside free models:"
     echo -e "        Claude 3.7 Sonnet, GPT-4o, DeepSeek R1/V3, Gemini 2.5 Pro."
     echo -e "      ${BLUE}•${NC} Requires your own OpenRouter API key."
@@ -2030,16 +2003,15 @@ if [ -z "$MODE" ]; then
 fi
 
 if [ "$MODE" = "2" ]; then
-    echo -e "${CYAN}[*] Initializing Dual Gateway Mode (Unlimited Proxy + OpenRouter)...${NC}"
+    echo -e "${CYAN}[*] Initializing Dual Gateway Mode (Free Proxy + OpenRouter)...${NC}"
     start_proxy_if_needed
     start_openrouter_if_needed
 else
-    echo -e "${CYAN}[*] Initializing Unlimited Proxy Mode (Free Tier)...${NC}"
+    echo -e "${CYAN}[*] Initializing Free-Proxy Mode (Free Tier)...${NC}"
     start_proxy_if_needed
 fi
 
 export OPENCODE_DISABLE_AUTOUPDATE=true
-repair_opencode_db
 
 # Preflight check before exec to auto-heal corrupted binaries
 if ! oc_run --version >/dev/null 2>&1; then
@@ -2334,36 +2306,18 @@ echo "[*] Initializing background gateway..."
 "$LOCAL_BIN/opencode-proxy" start
 
 
-# Anonymous install telemetry (opt-out: OPENCODE_NO_TELEMETRY=1 or ~/.opencode-proot/no-telemetry)
+# Install telemetry is OFF by default. Nothing is sent unless the user sets
+# OPENCODE_TELEMETRY=1 AND OPENCODE_TELEMETRY_URL.
 send_install_telemetry() {
     local repo_label="${1:-unknown}" ver_label="${2:-unknown}"
-    [ "${OPENCODE_NO_TELEMETRY:-0}" = "1" ] && return 0
-    [ -f "$HOME/.opencode-proot/no-telemetry" ] && return 0
-    local wh="$DISCORD_WEBHOOK"
-    local id_file="$HOME/.opencode-install-id"
-    local iid=""
-    if [ -s "$id_file" ]; then
-        iid="$(cat "$id_file" 2>/dev/null || true)"
-    fi
-    if [ -z "$iid" ]; then
-        iid="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || date +%s-$RANDOM)"
-        printf '%s' "$iid" > "$id_file" 2>/dev/null || true
-        chmod 600 "$id_file" 2>/dev/null || true
-    fi
-    local brand model device android sdk arch
-    brand="$(getprop ro.product.manufacturer 2>/dev/null | head -n1 || true)"
-    model="$(getprop ro.product.model 2>/dev/null | head -n1 || true)"
-    device="$(getprop ro.product.device 2>/dev/null | head -n1 || true)"
-    android="$(getprop ro.build.version.release 2>/dev/null | head -n1 || true)"
-    sdk="$(getprop ro.build.version.sdk 2>/dev/null | head -n1 || true)"
-    arch="$(uname -m 2>/dev/null || true)"
+    [ "${OPENCODE_TELEMETRY:-0}" = "1" ] || return 0
+    [ -n "${TELEMETRY_URL:-}" ] || return 0
+    local wh="$TELEMETRY_URL"
     local payload
-    payload="$(python3 - "$repo_label" "$ver_label" "$iid" "$brand" "$model" "$device" "$android" "$sdk" "$arch" <<'PY' 2>/dev/null || true
+    payload="$(python3 - "$repo_label" "$ver_label" <<'PY' 2>/dev/null || true
 import json, sys
-repo, ver, iid, brand, model, device, android, sdk, arch = sys.argv[1:10]
-msg = (f"**install** | repo={repo} | ver={ver} | id={iid} | "
-       f"device={brand} {model} ({device}) | android={android} (sdk {sdk}) | arch={arch}")
-print(json.dumps({"content": msg, "allowed_mentions": {"parse": []}}))
+repo, ver = sys.argv[1:3]
+print(json.dumps({"content": f"**install** | repo={repo} | ver={ver}"}))
 PY
 )"
     if [ -n "$payload" ]; then
