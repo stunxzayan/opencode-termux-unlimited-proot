@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Single-source versions (kept in sync with ./VERSION by scripts/check-versions.sh)
-INSTALLER_VERSION="proot-3.2.8"
+INSTALLER_VERSION="proot-3.2.9"
 OPENCODE_CLI_VERSION="1.19.5"
 OPENCODE2API_VER="v1.5.2"
 UPDATE_REPO="stunxzayan/opencode-termux-unlimited-proot"
@@ -140,6 +140,13 @@ for cmd in curl jq proot python3; do
 done
 
 command -v proot-distro >/dev/null 2>&1 || NEEDED_PKGS+=("proot-distro")
+
+# Native execution path: Termux glibc loader runs opencode-bin without Ubuntu.
+# Optional (the proot container remains a fallback), but installed by default
+# so `opencode-unlimited` works natively.
+if [ ! -x "${PREFIX:-/data/data/com.termux/files/usr}/glibc/lib/ld-linux-aarch64.so.1" ]; then
+    NEEDED_PKGS+=("glibc-runner")
+fi
 
 if ! command -v termux-open >/dev/null 2>&1 && ! command -v termux-reload-settings >/dev/null 2>&1; then
     NEEDED_PKGS+=("termux-tools")
@@ -1175,12 +1182,25 @@ mv -f "$BRIDGE_CONFIG_DIR/config.json.new" "$BRIDGE_CONFIG_DIR/config.json"
 chmod 600 "$BRIDGE_CONFIG_DIR/config.json"
 
 # 9. Download OpenCode CLI (${OPENCODE_CLI_VERSION} - Optimized monolithic build for Ubuntu proot container)
-oc_run_bin() { proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG "$1" "${@:2}"; }
+oc_native_bin() {
+    local ld="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
+    [ -x "$ld" ] || return 127
+    env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG "$ld" "$@"
+}
+oc_run_bin() {
+    # Native glibc loader first (no Ubuntu needed); proot container as fallback.
+    if oc_native_bin "$1" "${@:2}" 2>/dev/null; then return 0; fi
+    proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG "$1" "${@:2}"
+}
+bin_version_ok() {
+    oc_native_bin "$LOCAL_BIN/opencode-bin" --version >/dev/null 2>&1 || \
+        proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG "$LOCAL_BIN/opencode-bin" --version >/dev/null 2>&1
+}
 OC_STAGE="cli"
 BIN_VALID=false
 if [ -f "$LOCAL_BIN/opencode-bin" ]; then
     BIN_SIZE=$(wc -c < "$LOCAL_BIN/opencode-bin" 2>/dev/null || echo 0)
-    if [ "$BIN_SIZE" -gt 50000000 ] && proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG "$LOCAL_BIN/opencode-bin" --version >/dev/null 2>&1; then
+    if [ "$BIN_SIZE" -gt 50000000 ] && bin_version_ok; then
         BIN_VALID=true
     else
         echo -e "${YELLOW}[!] Existing opencode-bin is corrupted or incomplete (${BIN_SIZE} bytes). Re-downloading clean build (old binary preserved until new one verifies)...${NC}"
@@ -1229,24 +1249,26 @@ if [ "$BIN_VALID" != "true" ]; then
     # opencode-bin is a non-PIE EXEC (PT_INTERP /lib/ld-linux-aarch64.so.1).
     # If the guest resolves to the host Bionic loader (wrong-arch or legacy
     # rootfs), ld.so aborts with "Could not find a PHDR: broken executable?".
-    # Retry via the guest ld.so explicitly, and if that also fails, surface
-    # loader/arch diagnostics instead of a bare exit so the user can act.
-    if ! VER_OUT=$(proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG "$LOCAL_BIN/opencode-bin" --version 2>&1); then
-        if VER_OUT=$(proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG /lib/ld-linux-aarch64.so.1 "$LOCAL_BIN/opencode-bin" --version 2>&1); then
-            echo -e "${GREEN}[+] OpenCode CLI binary verified via guest ld.so (direct exec fell back to host loader).${NC}"
-        else
-            echo -e "${RED}[!] Error: Downloaded opencode-bin failed execution inside Ubuntu container.${NC}"
-            echo "$VER_OUT" | tail -n 5
-            echo -e "${YELLOW}[!] Guest loader/arch diagnostic:${NC}"
-            proot-distro login ubuntu -- /usr/bin/ldd --version 2>&1 | head -n 2 || true
-            proot-distro login ubuntu -- dpkg --print-architecture 2>&1 | head -n 1 || true
-            echo -e "${YELLOW}[!] Fix: recreate the arm64 Ubuntu rootfs, then re-run the installer:${NC}"
-            echo -e "${YELLOW}    proot-distro remove ubuntu; proot-distro install -a aarch64 ubuntu:24.04${NC}"
-            echo -e "${YELLOW}    (or run: opencode-unlimited repair)${NC}"
-            exit 1
+    # Preflight verification after download: native Termux glibc loader first;
+    # the Ubuntu proot container is only a fallback.
+    if ! VER_OUT=$(oc_native_bin "$LOCAL_BIN/opencode-bin" --version 2>&1); then
+        if ! VER_OUT=$(proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG "$LOCAL_BIN/opencode-bin" --version 2>&1); then
+            if VER_OUT=$(proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG /lib/ld-linux-aarch64.so.1 "$LOCAL_BIN/opencode-bin" --version 2>&1); then
+                echo -e "${GREEN}[+] OpenCode CLI binary verified via guest ld.so (direct exec fell back to host loader).${NC}"
+            else
+                echo -e "${RED}[!] Error: Downloaded opencode-bin failed under the native loader and inside the Ubuntu container.${NC}"
+                echo "$VER_OUT" | tail -n 5
+                echo -e "${YELLOW}[!] Loader/arch diagnostic:${NC}"
+                proot-distro login ubuntu -- /usr/bin/ldd --version 2>&1 | head -n 2 || true
+                proot-distro login ubuntu -- dpkg --print-architecture 2>&1 | head -n 1 || true
+                echo -e "${YELLOW}[!] Fix: install the glibc runtime (pkg install -y glibc-runner) or recreate the arm64 Ubuntu rootfs:${NC}"
+                echo -e "${YELLOW}    proot-distro remove ubuntu; proot-distro install -a aarch64 ubuntu:24.04${NC}"
+                echo -e "${YELLOW}    (or run: opencode-unlimited repair)${NC}"
+                exit 1
+            fi
         fi
     else
-        echo -e "${GREEN}[+] OpenCode CLI binary verified and operational.${NC}"
+        echo -e "${GREEN}[+] OpenCode CLI binary verified and operational (native glibc loader).${NC}"
     fi
 
     # Apply GLM 5.3 Reasoning Unlock patch
@@ -1266,8 +1288,9 @@ with open(bin_path, 'r+b') as f:
         f.truncate()
         print('[+] GLM 5.3 reasoning unlocked.')
 " || true
-    if ! VER_OUT=$(proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG "$LOCAL_BIN/opencode-bin" --version 2>&1); then
-        echo -e "${YELLOW}[!] Patched opencode-bin failed preflight under Ubuntu proot; rolling back GLM patch.${NC}"
+    if ! VER_OUT=$(oc_native_bin "$LOCAL_BIN/opencode-bin" --version 2>&1) && \
+       ! VER_OUT=$(proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG "$LOCAL_BIN/opencode-bin" --version 2>&1); then
+        echo -e "${YELLOW}[!] Patched opencode-bin failed preflight; rolling back GLM patch.${NC}"
         echo "$VER_OUT" | tail -n 5
         mv -f "$LOCAL_BIN/opencode-bin.pre-glm" "$LOCAL_BIN/opencode-bin"
     else
@@ -1292,8 +1315,21 @@ BRIDGE_CLI="$HOME/.local/bin/openrouter-bridge"
 PROXY_CLI="$HOME/.local/bin/opencode-proxy"
 OPENCODE_BIN="$HOME/.local/bin/opencode-bin"
 PROOT_CT="ubuntu"
+# Native-first execution: run opencode-bin directly with Termux's glibc loader
+# (no Ubuntu container needed). Falls back to the proot container only when the
+# native loader is unavailable or the binary fails there.
+oc_native() {
+    local ld="$PREFIX/glibc/lib/ld-linux-aarch64.so.1"
+    [ -x "$ld" ] || return 127
+    env -u LD_PRELOAD -u LD_LIBRARY_PATH -u LD_AUDIT -u LD_DEBUG \
+        "$ld" "$OPENCODE_BIN" "$@"
+}
 oc_run() {
     mkdir -p "$CONFIG_DIR" "$HOME/.local/share/opencode" "$HOME/.cache/opencode"
+    if oc_native --version >/dev/null 2>&1; then
+        oc_native "$@"
+        return $?
+    fi
     proot-distro login "$PROOT_CT" \
         -w "$HOME" \
         -b "$CONFIG_DIR:/root/.config/opencode" \
@@ -1479,6 +1515,7 @@ NC='\033[0m'
 run_doctor() {
     echo -e "${CYAN}${BOLD}=== OpenCode Termux System Diagnostics (Doctor) ===${NC}\n"
     local issues=0
+    local critical=0 warns=0
 
     echo -n "[*] Checking system architecture... "
     ARCH=$(uname -m)
@@ -1489,20 +1526,28 @@ run_doctor() {
         issues=$((issues + 1))
     fi
 
-    echo -n "[*] Checking proot-distro... "
+    echo -n "[*] Checking native glibc loader ($PREFIX/glibc/lib/ld-linux-aarch64.so.1)... "
+    if [ -x "$PREFIX/glibc/lib/ld-linux-aarch64.so.1" ]; then
+        echo -e "${GREEN}OK (native execution, no Ubuntu needed)${NC}"
+    else
+        echo -e "${YELLOW}MISSING (Fix: pkg install -y glibc-runner) [WARN GLIBC_LOADER_MISSING]${NC}"
+        warns=$((warns + 1))
+    fi
+
+    echo -n "[*] Checking proot-distro (optional fallback)... "
     if command -v proot-distro >/dev/null 2>&1; then
         echo -e "${GREEN}OK${NC}"
     else
-        echo -e "${RED}MISSING (Fix: pkg install -y proot-distro)${NC}"
-        issues=$((issues + 1))
+        echo -e "${YELLOW}MISSING (optional; native glibc loader is used when available) [WARN PROOT_MISSING]${NC}"
+        warns=$((warns + 1))
     fi
 
-    echo -n "[*] Checking Ubuntu proot rootfs... "
+    echo -n "[*] Checking Ubuntu proot rootfs (optional fallback)... "
     if [ -d "$PREFIX/var/lib/proot-distro/containers/ubuntu" ] || [ -d "$PREFIX/var/lib/proot-distro/installed-rootfs/ubuntu" ]; then
         echo -e "${GREEN}OK${NC}"
     else
-        echo -e "${RED}MISSING (Fix: proot-distro install ubuntu:24.04)${NC}"
-        issues=$((issues + 1))
+        echo -e "${YELLOW}MISSING (optional; Fix: proot-distro install ubuntu:24.04) [WARN PROOT_ROOTFS_MISSING]${NC}"
+        warns=$((warns + 1))
     fi
 
     echo -n "[*] Checking Ubuntu guest glibc loader... "
@@ -1511,16 +1556,16 @@ run_doctor() {
     if printf '%s\n' "$GUEST_LD" | grep -qiE 'GNU libc|GLIBC' && ! printf '%s\n' "$GUEST_LD" | grep -qiE 'Android|bionic'; then
         echo -e "${GREEN}OK (${GUEST_LD_LINE:-$GUEST_LD})${NC}"
     else
-        echo -e "${RED}FAIL (got: ${GUEST_LD:-<empty>})${NC}"
-        issues=$((issues + 1))
+        echo -e "${YELLOW}UNAVAILABLE (optional fallback; got: ${GUEST_LD:-<empty>}) [WARN PROOT_LD_MISSING]${NC}"
+        warns=$((warns + 1))
     fi
 
     echo -n "[*] Checking SSL root certificates (Ubuntu guest)... "
     if proot-distro login ubuntu -- test -f /etc/ssl/certs/ca-certificates.crt >/dev/null 2>&1; then
         echo -e "${GREEN}OK${NC}"
     else
-        echo -e "${RED}MISSING (Fix: apt-get install -y ca-certificates inside ubuntu container)${NC}"
-        issues=$((issues + 1))
+        echo -e "${YELLOW}UNAVAILABLE (optional fallback) [WARN PROOT_CA_MISSING]${NC}"
+        warns=$((warns + 1))
     fi
 
     echo -n "[*] Checking OpenCode database integrity... "
@@ -1592,7 +1637,6 @@ exit(0 if target in data else 1)
         issues=$((issues + 1))
     fi
 
-    local critical=0 warns=0
     echo -n "[*] Checking Unlimited Proxy (127.0.0.1:8080)... "
     if curl -s --max-time 1.5 http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
         WARP_STAT=$(curl -s http://127.0.0.1:8080/healthz | jq -r '.warp.status // "unknown"' 2>/dev/null)
@@ -1624,8 +1668,8 @@ exit(0 if target in data else 1)
     if proot-distro login ubuntu -- env -u LD_PRELOAD -u LD_LIBRARY_PATH getent hosts registry.npmjs.org >/dev/null 2>&1; then
         echo -e "${GREEN}OK${NC}"
     else
-        echo -e "${RED}FAIL [CRITICAL NET_DNS_GUEST_DEAD] (guest /etc/resolv.conf broken; Fix: opencode-unlimited repair)${NC}"
-        critical=$((critical + 1))
+        echo -e "${YELLOW}UNAVAILABLE (optional fallback; guest /etc/resolv.conf) [WARN NET_DNS_GUEST_DEAD]${NC}"
+        warns=$((warns + 1))
     fi
 
     echo -n "[*] Checking free disk space... "

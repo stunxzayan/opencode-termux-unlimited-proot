@@ -5,6 +5,22 @@ All notable changes to `opencode-termux-unlimited-proot` will be documented in t
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [proot-3.2.9] - 2026-12-31
+
+### Added — native-first execution (no Ubuntu required)
+
+- The launcher now prefers running `opencode-bin` directly with Termux's glibc
+  loader (`$PREFIX/glibc/lib/ld-linux-aarch64.so.1`). The Ubuntu proot container
+  is used only as a fallback when the loader is missing or the binary fails
+  there. Installer verification, GLM patch rollback, and doctor use the same
+  native-first order.
+- Installer adds `glibc-runner` to its dependency list when the loader is
+  absent, so the native path works out of the box.
+- Doctor: native loader check added; proot container checks downgraded to
+  warnings because they are now an optional fallback.
+- Smoke test: asserts native loader is preferred and proot-distro is not
+  invoked; asserts fallback when the loader is absent.
+
 ## [proot-3.2.8] - 2026-12-31
 
 ### Fixed — data safety (shared OpenCode database)

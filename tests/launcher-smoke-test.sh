@@ -72,6 +72,34 @@ run_case "--update (current)" 0 "" --update
 run_case "kill" 0 "" kill
 run_case "doctor" any "" doctor
 
+# 2b. Native-first execution: when $PREFIX/glibc/lib/ld-linux-aarch64.so.1 is
+# present, oc_run must use it (no proot-distro login) for --version/run.
+LD="$TMP/prefix/glibc/lib/ld-linux-aarch64.so.1"
+mkdir -p "$TMP/prefix/glibc/lib"
+printf '#!/usr/bin/env bash\nprintf "NATIVE:%%s\\n" "$*"\nexit 0\n' > "$LD"
+chmod +x "$LD"
+printf '#!/usr/bin/env bash\nprintf "PROOT:%%s\\n" "$*"\nexit 0\n' > "$TMP/bin/proot-distro"
+chmod +x "$TMP/bin/proot-distro"
+out="$(printf '1\n' | HOME="$TMP/home" PREFIX="$TMP/prefix" PATH="$TMP/bin:$PATH" timeout 20 bash "$TMP/opencode" run "hi" 2>&1 || true)"
+if printf '%s' "$out" | grep -q 'NATIVE:'; then
+    ok "native glibc loader is preferred for CLI execution"
+else
+    bad "native glibc loader was not used (output: $(printf '%s' "$out" | tail -n 3))"
+fi
+if printf '%s' "$out" | grep -q 'PROOT:'; then
+    bad "proot-distro was invoked even though the native loader works"
+else
+    ok "proot-distro not invoked when native loader works"
+fi
+# Fallback: remove the loader -> proot-distro is used.
+rm -f "$LD"
+out="$(printf '1\n' | HOME="$TMP/home" PREFIX="$TMP/prefix" PATH="$TMP/bin:$PATH" timeout 20 bash "$TMP/opencode" run "hi" 2>&1 || true)"
+if printf '%s' "$out" | grep -q 'PROOT:'; then
+    ok "proot-distro fallback used when native loader is absent"
+else
+    bad "proot-distro fallback not used when native loader is absent"
+fi
+
 # 3. Launcher command wiring preserves native $PREFIX/bin/opencode and
 #    installs the opencode-unlimited wrapper.
 WIRE="$TMP/wire"
