@@ -5,6 +5,15 @@ All notable changes to `opencode-termux-unlimited-proot` will be documented in t
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [proot-3.2.10] - 2026-12-31
+
+### Fixed
+
+- **Doctor JSONC validator false-positive.** It stripped `//...` with a regex,
+  which corrupted `https://` URLs inside strings and reported a valid
+  `opencode.jsonc` as `SYNTAX ERROR [CFG_JSONC_PARSE_FAIL]`. Replaced with a
+  string-aware JSONC stripper (handles `//` and `/* */` outside strings only).
+
 ## [proot-3.2.9] - 2026-12-31
 
 ### Added — native-first execution (no Ubuntu required)

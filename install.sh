@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Single-source versions (kept in sync with ./VERSION by scripts/check-versions.sh)
-INSTALLER_VERSION="proot-3.2.9"
+INSTALLER_VERSION="proot-3.2.10"
 OPENCODE_CLI_VERSION="1.19.5"
 OPENCODE2API_VER="v1.5.2"
 UPDATE_REPO="stunxzayan/opencode-termux-unlimited-proot"
@@ -1727,11 +1727,33 @@ exit(0 if target in data else 1)
     echo -n "[*] Validating ~/.config/opencode/opencode.jsonc... "
     if [ -f "$CONFIG_DIR/opencode.jsonc" ]; then
         if python3 -c "
-import json, re, sys
+import json, sys
 raw = open(sys.argv[1]).read()
-raw = re.sub(r'//.*', '', raw)
-raw = re.sub(r',\s*([}\]])', r'\1', raw)
-json.loads(raw or '{}')
+out, i, n = [], 0, len(raw)
+in_str = esc = False
+while i < n:
+    c = raw[i]
+    nxt = raw[i + 1] if i + 1 < n else ''
+    if in_str:
+        out.append(c)
+        if esc: esc = False
+        elif c == '\\\\': esc = True
+        elif c == '\"': in_str = False
+        i += 1
+        continue
+    if c == '\"':
+        in_str = True; out.append(c); i += 1; continue
+    if c == '/' and nxt == '/':
+        while i < n and raw[i] != '\n': i += 1
+        out.append('\n'); continue
+    if c == '/' and nxt == '*':
+        i += 2
+        while i < n and not (raw[i] == '*' and i + 1 < n and raw[i + 1] == '/'): i += 1
+        i += 2; continue
+    out.append(c); i += 1
+import re
+s = re.sub(r',\s*([}\]])', r'\1', ''.join(out))
+json.loads(s or '{}')
 " "$CONFIG_DIR/opencode.jsonc" 2>/dev/null; then
             echo -e "${GREEN}VALID${NC}"
         else
