@@ -5,6 +5,15 @@ All notable changes to `opencode-termux-unlimited-proot` will be documented in t
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [proot-3.2.11] - 2026-12-31
+
+### Fixed
+
+- **Launcher no longer aborts when the proxy is down.** `start_proxy_if_needed`
+  exited 1 when port 8080 never came up, blocking the CLI even though the
+  official OpenCode client free provider (`opencode/*`) needs no proxy. It now
+  warns and continues; the proxy provider stays unavailable until fixed.
+
 ## [proot-3.2.10] - 2026-12-31
 
 ### Fixed

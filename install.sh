@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Single-source versions (kept in sync with ./VERSION by scripts/check-versions.sh)
-INSTALLER_VERSION="proot-3.2.10"
+INSTALLER_VERSION="proot-3.2.11"
 OPENCODE_CLI_VERSION="1.19.5"
 OPENCODE2API_VER="v1.5.2"
 UPDATE_REPO="stunxzayan/opencode-termux-unlimited-proot"
@@ -1826,9 +1826,11 @@ start_proxy_if_needed() {
         echo -e "${RED}[-] Warning: Proxy on port 8080 did not report ready within ${max_wait}s.${NC}"
         echo -e "${YELLOW}[*] Diagnostic proxy logs (last 8 lines):${NC}"
         "$PROXY_CLI" logs 2>/dev/null | tail -n 8 || true
-        echo -e "${RED}[!] Error: Unlimited Proxy failed to start on port 8080. Cannot proceed to OpenCode without working backend.${NC}"
+        echo -e "${YELLOW}[!] Proxy is not running. Continuing to the CLI anyway: models under${NC}"
+        echo -e "${YELLOW}    the official 'opencode/*' provider (e.g. opencode/deepseek-v4.1-flash-free)${NC}"
+        echo -e "${YELLOW}    do not need the proxy. The proxy provider will be unavailable until fixed.${NC}"
         echo -e "${CYAN}[!] Tip: Run 'opencode-proxy restart' or check network/DNS connectivity.${NC}"
-        exit 1
+        return 0
     fi
 }
 
