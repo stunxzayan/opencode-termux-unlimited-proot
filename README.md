@@ -21,17 +21,25 @@
 
 `opencode` ships prebuilt Linux arm64 binaries that link against glibc. Android's bionic libc can't load them, and the old glibc-runner workaround is fragile: `grun` can resolve `ld.so` through Android's linker and die with `Could not find a PHDR: broken executable?` after a ROM or kernel update.
 
-This fork drops the shim. It installs Ubuntu 24.04 as a `proot-distro` container and runs the official `opencode-bin` inside it, on real glibc. The local proxies stay native Termux, so there is no double translation layer anywhere in the request path.
+This fork runs `opencode-bin` **natively** with Termux's glibc loader
+(`$PREFIX/glibc/lib/ld-linux-aarch64.so.1`) first — no Ubuntu container
+needed. The Ubuntu 24.04 `proot-distro` container is kept only as a fallback
+for devices where the glibc loader is missing or the binary fails there. The
+local proxies stay native Termux.
 
-## Why proot
+## Why native-first
 
-| | glibc-runner (old) | proot Ubuntu 24.04 (this fork) |
-|---|---|---|
-| Loader | `grun` + Termux glibc prefix | distro `ld-linux` inside rootfs |
-| PHDR / bionic linker crashes | common after updates | gone |
-| Library resolution | mixed Termux + glibc paths | clean Ubuntu userland |
-| Config / sessions | `$HOME` | same `$HOME`, shared |
-| Proxy engines | native Termux | native Termux (unchanged) |
+| | glibc-runner via `grun` (old) | native ld.so (preferred) | proot Ubuntu 24.04 (fallback) |
+|---|---|---|---|
+| Loader | `grun` + Termux glibc prefix | `$PREFIX/glibc/lib/ld-linux-aarch64.so.1` | distro `ld-linux` inside rootfs |
+| PHDR / bionic crashes | common after updates | avoided (explicit loader path) | gone |
+| Startup cost | low | lowest | higher (container boot) |
+| Config / sessions | `$HOME` | same `$HOME` | same `$HOME`, shared |
+| Proxy engines | native Termux | native Termux | native Termux (unchanged) |
+
+The launcher probes the native loader first (`oc_native --version`) and falls
+back to `proot-distro login ubuntu` only when that probe fails. If neither
+works the diagnostic points at `glibc-runner` and the arm64 rootfs.
 
 `proot-distro` is a userspace container runtime, not a VM. It costs some syscall overhead but needs no root, no kernel modules, and no unlocked bootloader.
 
@@ -45,28 +53,28 @@ This fork drops the shim. It installs Ubuntu 24.04 as a `proot-distro` container
 │    ├── opencode-proxy ────> opencode2api   127.0.0.1:8080  (free)   │
 │    └── openrouter-bridge ─> bridge.py      127.0.0.1:8085  (OR)     │
 │                                                                     │
-│  ~/.local/bin/opencode-bin   (shared into the guest)                │
-│  ~/.config/opencode          (shared config)               │
+│  ~/.local/bin/opencode-bin   (v1.19.5, Bun glibc ELF)               │
+│  ~/.config/opencode          (shared config)                       │
 │  ~/.local/share/opencode     (shared sessions / sqlite)             │
 │                                                                     │
-│  proot-distro login ubuntu -b "$HOME/.config/opencode:/root/.config/opencode" -- ...     │
+│  PREFERRED: $PREFIX/glibc/lib/ld-linux-aarch64.so.1 opencode-bin    │
+│  FALLBACK:  proot-distro login ubuntu -- opencode-bin              │
 └──────────────────────────────────┬──────────────────────────────────┘
-                                   │ shared $HOME, /sdcard bound
+                                   │ fallback only: shared $HOME
                                    ▼
-┌──────────────── Ubuntu 24.04 rootfs (proot, real glibc) ────────────┐
-│                                                                     │
-│  executes $HOME/.local/bin/opencode-bin v1.19.5 (Bun glibc ELF)     │
-│  real ld-linux + Ubuntu libs, no bionic shim                        │
+┌──────────────── Ubuntu 24.04 rootfs (optional fallback) ────────────┐
+│  runs $HOME/.local/bin/opencode-bin with Ubuntu's real ld-linux     │
 └─────────────────────────────────────────────────────────────────────┘
 ```
 
-Both proxies bind `127.0.0.1` on the Termux side. `proot` does not isolate the network namespace, so the CLI inside Ubuntu reaches `127.0.0.1:8080` and `127.0.0.1:8085` exactly like a native process would.
+Both proxies bind `127.0.0.1` on the Termux side. When the Ubuntu container is used as fallback, `proot` does not isolate the network namespace, so the CLI reaches `127.0.0.1:8080` and `127.0.0.1:8085` exactly like a native process would. On the native path it is a plain Termux process.
 
 ## Requirements
 
 - Android phone, `aarch64` / ARM64
 - [Termux](https://github.com/termux/termux-app) from F-Droid, not the Play Store build
-- ~1.5 GB free storage (Ubuntu rootfs ~400 MB + `opencode-bin` ~211 MB)
+- ~1.5 GB free storage (Ubuntu rootfs ~400 MB + `opencode-bin` ~211 MB), optional if the native glibc loader is installed
+- `glibc-runner` (installed by the installer) for native execution
 - Internet for the first install (rootfs + CLI download)
 - No root required
 
@@ -82,9 +90,9 @@ Install preserves any existing native `$PREFIX/bin/opencode` command (for exampl
 
 The installer:
 
-1. Verifies you are in native Termux on aarch64 and installs `proot-distro`, `curl`, `jq`, and `python`.
-2. Provisions Ubuntu 24.04 (`ubuntu:24.04`, idempotent) with `core/provision-ubuntu.sh`, then verifies the guest loader reports GNU libc.
-3. Downloads `opencode-bin` `v1.19.5` to `~/.local/bin`, verifies it against the npm registry SHA-512, then smoke-tests it inside the container.
+1. Verifies you are in native Termux on aarch64 and installs `proot-distro`, `curl`, `jq`, `python`, and `glibc-runner` (native loader).
+2. Provisions Ubuntu 24.04 (`ubuntu:24.04`, idempotent) as a fallback with `core/provision-ubuntu.sh`.
+3. Downloads `opencode-bin` `v1.19.5` to `~/.local/bin`, verifies it against the npm registry SHA-512, then smoke-tests it with the native glibc loader first (proot container as fallback).
 4. Sets up the proxy engine (`opencode2api` `v1.5.2`, SHA-256 verified) and the OpenRouter bridge.
 5. Writes `~/.config/opencode/opencode.jsonc`, strips stale `context-guard` plugin references, and merges the proxy provider (existing config is backed up first).
 6. Applies the GLM 5.3 reasoning patch with a backup, and rolls back on failure.
@@ -300,7 +308,7 @@ That re-runs the installer from `main`, which rewrites the `opencode-unlimited` 
 curl -sSL https://raw.githubusercontent.com/stunxzayan/opencode-termux-unlimited-proot/main/uninstall.sh | bash
 ```
 
-It stops the proxies, removes the Unlimited launcher (`opencode-unlimited`), manager CLIs, and proxy runtimes while leaving any native `opencode` command intact, then asks whether to remove `~/.config/opencode` and whether to delete the Ubuntu rootfs. Keeping the rootfs makes a reinstall much faster; deleting it reclaims ~400 MB.
+It stops the proxies through their PID-scoped managers, removes the Unlimited launcher (`opencode-unlimited`), manager CLIs, and proxy runtimes while leaving any native `opencode` command intact. It does not delete `~/.config/opencode` (shared with native OpenCode). It asks whether to delete the Ubuntu rootfs (optional fallback); keeping it makes a reinstall faster, deleting it reclaims ~400 MB.
 
 ## File layout
 
