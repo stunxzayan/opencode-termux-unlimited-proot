@@ -10,7 +10,7 @@
   <img alt="arch" src="https://img.shields.io/badge/arch-aarch64-0d1117">
   <img alt="runtime" src="https://img.shields.io/badge/runtime-proot%20%7C%20Ubuntu%2024.04-0d1117">
   <img alt="bash" src="https://img.shields.io/badge/shell-bash-0d1117">
-  <img alt="version" src="https://img.shields.io/badge/version-3.2.11--proot-0d1117">
+  <img alt="version" src="https://img.shields.io/badge/version-3.2.12--proot-0d1117">
 </p>
 
 <p align="center">
@@ -213,7 +213,7 @@ The generated config uses each free model's real catalog limits from the local p
 
 ## Configuration
 
-- `~/.config/opencode/opencode.jsonc` — model, compaction, permissions, providers (8080 and 8085).
+- `~/.config/opencode/opencode.jsonc` — model, compaction, permissions, providers (8080 and 8085). On a fresh install the default model is `opencode/deepseek-v4.1-flash-free` (official client free provider); the `opencode-unlimited-proxy/*` models are also configured and selectable.
 - `~/.opencode-proxy/config.json` — proxy listen address, WARP pool, retry policy, web UI credentials.
 - `~/.config/openrouter-bridge/config.json` — bridge listen address, egress probes, OpenRouter key.
 - `config.example.json` and `opencode.example.jsonc` — reference copies in this repo.

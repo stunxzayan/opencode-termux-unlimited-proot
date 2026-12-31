@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Single-source versions (kept in sync with ./VERSION by scripts/check-versions.sh)
-INSTALLER_VERSION="proot-3.2.11"
+INSTALLER_VERSION="proot-3.2.12"
 OPENCODE_CLI_VERSION="1.19.5"
 OPENCODE2API_VER="v1.5.2"
 UPDATE_REPO="stunxzayan/opencode-termux-unlimited-proot"
@@ -2176,7 +2176,7 @@ if [ ! -f "$CONFIG_DIR/opencode.jsonc" ]; then
 {
   "$schema": "https://opencode.ai/config.json",
   "autoupdate": false,
-  "model": "opencode-unlimited-proxy/deepseek-v4.1-flash-free",
+  "model": "opencode/deepseek-v4.1-flash-free",
   "permission": {
     "*": "allow",
     "bash": "allow",

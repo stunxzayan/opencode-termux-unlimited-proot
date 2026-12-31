@@ -5,6 +5,16 @@ All notable changes to `opencode-termux-unlimited-proot` will be documented in t
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [proot-3.2.12] - 2026-12-31
+
+### Changed
+
+- **Fresh-install default model** is now `opencode/deepseek-v4.1-flash-free`
+  (the official OpenCode client free provider) instead of the proxy provider.
+  The proxy provider and its model list remain in the generated config, so
+  `opencode-unlimited-proxy/*` models are still selectable; only the default
+  changes. Existing configs are not modified.
+
 ## [proot-3.2.11] - 2026-12-31
 
 ### Fixed
